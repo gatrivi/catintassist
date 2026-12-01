@@ -7957,6 +7957,59 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   color: #fca5a5;
 }
 
+/* v4.228.0: 1-tap quick-fire pills in the collapsed bar + tile hotkey badge */
+.on-call-sb-quick-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.on-call-sb-quick {
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1;
+  height: 18px;
+  max-width: 72px;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.on-call-sb-quick:hover { filter: brightness(1.18); }
+.on-call-sb-quick.lang-en { border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; background: rgba(16, 185, 129, 0.12); }
+.on-call-sb-quick.lang-es { border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; background: rgba(56, 189, 248, 0.12); }
+.on-call-sb-quick.is-playing { border-color: #34d399; background: rgba(16, 185, 129, 0.32); color: #ecfdf5; animation: pulseGlow 1.2s infinite; }
+.on-call-sb-quick.is-missing { opacity: 0.45; cursor: help; }
+
+.on-call-sb-kbd {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  font-size: 0.42rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.78);
+  color: rgba(226, 232, 240, 0.85);
+  pointer-events: none;
+}
+.on-call-sb-tile:has(.on-call-sb-variant) .on-call-sb-kbd {
+  right: auto;
+  bottom: 13px;
+  top: auto;
+}
+
 /* 900x600 keeps every cue (collapsed row is ~470px of the ~888px available).
    Phones are the only place the cue text must go — slot + picker + controls stay. */
 @media (max-width: 640px) {

@@ -24,6 +24,8 @@ import { getWorkSlot, getSlotAuto, getWorkClockLabel, readSlotOverride, writeSlo
 import { beginSoundboardAudioGuard } from '../utils/soundboardCallGuard';
 
 const SIZE_KEY = 'catint_oncall_sb_size';
+export const SB_COLLAPSED_KEY = 'catint_oncall_sb_collapsed';
+const QUICK_FIRE_MAX = 4;
 
 /** High-use slots for on-call strip — keeps UI compact. */
 export const ON_CALL_SLOTS = [
@@ -45,10 +47,28 @@ export const GALLERY_LABELS = ON_CALL_SLOTS.reduce(
   {}
 );
 
+const QUICK_LABELS = {
+  greeting_en: 'EN',
+  greeting_es: 'ES',
+  sign_off: 'Sign',
+};
+
 export const isKnownActionId = (id) => ACTIONS.some((a) => a.id === id);
 
 /** What a tile shows, in one place: the short override, else the real label. */
 export const slotLabelFor = (actionId) => GALLERY_LABELS[actionId] || ACTIONS.find((a) => a.id === actionId)?.label || actionId;
+
+const quickLabelFor = (actionId) => QUICK_LABELS[actionId] || slotLabelFor(actionId);
+
+const readCollapsedPref = (collapsedProp) => {
+  if (collapsedProp !== undefined) return collapsedProp;
+  try {
+    const raw = localStorage.getItem(SB_COLLAPSED_KEY);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+  } catch { /* ignore */ }
+  return true;
+};
 
 /** v4.131.0: the slot name shown in the collapsed pill. */
 export const SLOT_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
@@ -109,7 +129,7 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
     stopClipToSink,
   } = useAudioSettings();
 
-  const [collapsed, setCollapsed] = useState(collapsedProp ?? true);
+  const [collapsed, setCollapsed] = useState(() => readCollapsedPref(collapsedProp));
   const [blobs, setBlobs] = useState({});
   // v4.131.0: gates the pill's "missing recording" cue — without it the warning
   // would flash for a frame before the IndexedDB load resolves.
@@ -469,8 +489,31 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
   const toggle = () => {
     const next = !collapsed;
     setCollapsed(next);
+    if (collapsedProp === undefined) {
+      try { localStorage.setItem(SB_COLLAPSED_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+    }
     onToggleCollapse?.(next);
   };
+
+  // v4.228.0: Alt+1..8 fires strip slots 1..8 anywhere; Escape stops playback.
+  const hotkeyRef = useRef({});
+  hotkeyRef.current = { gallerySlots, fireClip, playingKey, clearPlay, showSend };
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key >= '1' && e.key <= '8') {
+        const slot = hotkeyRef.current.gallerySlots[Number(e.key) - 1];
+        if (!slot) return;
+        e.preventDefault();
+        hotkeyRef.current.fireClip(slot);
+      } else if (e.key === 'Escape' && hotkeyRef.current.playingKey) {
+        e.preventDefault();
+        hotkeyRef.current.clearPlay();
+        hotkeyRef.current.showSend(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // v4.131.0: one writer for the caller-monitor pref — the pill control and the
   // expanded checkbox can never drift. fireClip still re-reads it at fire time.
@@ -548,6 +591,29 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
           </span>
         )}
       </button>
+      {collapsed && (
+        <span className="on-call-sb-quick-group" role="group" aria-label="Quick fire greetings">
+          {gallerySlots.slice(0, QUICK_FIRE_MAX).map((slot, idx) => {
+            const key = resolveFireKey(slot, timeOfDay, blobs);
+            const has = !!blobs[key];
+            const action = ACTIONS.find((a) => a.id === slot.actionId);
+            const qLabel = quickLabelFor(slot.actionId);
+            const isPlaying = playingKey === key;
+            return (
+              <button
+                key={`quick-${slot.actionId}`}
+                type="button"
+                className={`on-call-sb-quick${action?.lang ? ` lang-${action.lang}` : ''}${isPlaying ? ' is-playing' : ''}${!has ? ' is-missing' : ''}`}
+                aria-disabled={!has}
+                onClick={() => fireClip(slot)}
+                title={`${has ? 'Play' : 'Missing'} ${qLabel} (Alt+${idx + 1})`}
+              >
+                {isPlaying ? '⏹' : '▶'} {qLabel}
+              </button>
+            );
+          })}
+        </span>
+      )}
       {/* v4.190.0: press status — never silent. Live phases show only the
           state + meter (the LIVE span already names the clip); SENT / NOT SENT
           name it. Tap to dismiss. */}
@@ -653,20 +719,9 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
               }}
             />
           </label>
-          <label
-            className="on-call-sb-monitor"
-            title="OFF = greeting goes to the caller only (no double-hear). ON = you also hear a local copy."
-          >
-            <input
-              type="checkbox"
-              checked={monitor}
-              onChange={(e) => applyMonitor(e.target.checked)}
-            />
-            Monitor
-          </label>
           {!pickMode && (
             <div className="on-call-sb-gallery">
-              {gallerySlots.map((slot) => {
+              {gallerySlots.map((slot, idx) => {
                 const key = resolveFireKey(slot, timeOfDay, blobs);
                 const has = !!blobs[key];
                 const action = ACTIONS.find((a) => a.id === slot.actionId);
@@ -692,14 +747,15 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
                       !has
                         ? `No ${label} recording for the ${SLOT_LABEL[timeOfDay]} slot — tap for options`
                         : micTestMode
-                          ? 'Play on your speakers/headphones'
-                          : `Fire ${label} to patient path`
+                          ? `Play on your speakers/headphones (Alt+${idx + 1})`
+                          : `Fire ${label} to patient path (Alt+${idx + 1})`
                     }
                   >
                     {isPlaying && (
                       <span className="on-call-sb-tile-progress" style={{ width: `${playbackProgress * 100}%` }} />
                     )}
                     {lang && <span className={`on-call-sb-lang lang-${lang}`}>{lang.toUpperCase()}</span>}
+                    <span className="on-call-sb-kbd" aria-hidden="true">{idx + 1}</span>
                     {!has && <span className="on-call-sb-tile-empty" title="Not recorded for this slot">○</span>}
                     {variantUsed && (
                       <span className="on-call-sb-variant" title={`Using the ${variantUsed} recording`}>

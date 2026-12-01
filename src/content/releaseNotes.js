@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.228.0',
+    id: 'oncall-greetings-quick-fire-hotkeys',
+    highlightElementIds: ['transcript-pane'],
+    es: {
+      title: 'Saludos en 1 toque, atajos Alt+1..8 y barra limpia',
+      intro: 'La barra de saludos ahora permite disparar los 4 saludos principales en 1 toque sin expandirla, suma atajos Alt+1..8 (Esc detiene), recuerda si la dejaste abierta y quita la casilla duplicada de Monitor.',
+      sections: [{ heading: 'Qué cambió', bullets: ['Barra contraída: botones rápidos ▶ EN / ES / Hold; atajos Alt+1..8 + Esc; estado expandido guardado; sin casilla duplicada.'] }],
+    },
+    en: {
+      title: '1-tap quick greetings, Alt+1..8 hotkeys & cleaner bar',
+      intro: 'The collapsed greeting bar now shows 1-tap quick-fire buttons for your top 4 clips, adds Alt+1..8 hotkeys (Esc stops), remembers expand/collapse state, and removes the duplicate Monitor checkbox.',
+      sections: [{ heading: 'What changed', bullets: ['Collapsed quick-fire pills (▶ EN/ES/Hold), Alt+1..8 hotkeys + Esc stop, persisted expand state, and cleaner expanded strip.'] }],
+    },
+  },
+  {
     version: '4.227.0',
     id: 'prevent-lep-name-vanish',
     highlightElementIds: ['transcript-pane'],

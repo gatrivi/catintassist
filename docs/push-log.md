@@ -173,3 +173,4 @@
 | 2026-11-25T19:00:55.811Z | 1798f0d | v4.224.0: fix Connect getting stuck in DG disconnected |
 | 2026-11-25T19:28:41.024Z | 142400e | v4.225.0 smart tooltips, unreachable goal guardrails, and watch-local timeout |
 | 2026-11-25T21:21:04.213Z | ef65f34 | v4.226.0 call-log paste and month-to-date pace gap |
+| 2026-12-01T16:29:52.917Z | abd3bab | v4.227.0: protect LEP names and live interims from vanishing |

@@ -5,7 +5,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ACTIONS } from './GreetingsPanel';
-import { ON_CALL_SLOTS, OnCallSoundboardStrip, galleryScanKeys, GALLERY_THUMB_KEYS } from './OnCallSoundboardStrip';
+import { ON_CALL_SLOTS, OnCallSoundboardStrip, SB_COLLAPSED_KEY, galleryScanKeys, GALLERY_THUMB_KEYS } from './OnCallSoundboardStrip';
 import { useAudioSettings } from '../contexts/AudioSettingsContext';
 import { loadFile } from '../utils/storage';
 import { readCallerMonitor } from '../utils/callerMonitor';
@@ -124,7 +124,7 @@ describe('collapsed pill names the live time-of-day slot', () => {
 });
 
 describe('Hear control is reachable while collapsed and stays opt-in', () => {
-  test('off by default, toggling writes the caller-monitor pref and syncs the checkbox', async () => {
+  test('off by default, toggling writes the caller-monitor pref without duplicate Monitor checkbox', async () => {
     await renderStrip();
     const hear = screen.getByRole('button', { name: /Hear/ });
 
@@ -137,12 +137,9 @@ describe('Hear control is reachable while collapsed and stays opt-in', () => {
     expect(readCallerMonitor()).toBe(true);
     expect(localStorage.getItem('CATINT_CALLER_MONITOR')).toBe('1');
 
-    // same preference either way: the expanded checkbox mirrors it, and flipping
-    // the checkbox is reflected back in the pill control.
+    // Decluttered: expanded view no longer renders a duplicate Monitor checkbox.
     expand();
-    fireEvent.click(screen.getByRole('checkbox'));
-    expect(readCallerMonitor()).toBe(false);
-    expect(screen.getByRole('button', { name: /Hear/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
 
@@ -572,5 +569,54 @@ describe('v4.190.0 a greeting press is never silent', () => {
     const chip = await screen.findByText(/NOT SENT · browser blocked audio/);
     fireEvent.click(chip);
     expect(screen.queryByText(/NOT SENT/)).not.toBeInTheDocument();
+  });
+});
+
+describe('v4.228.0 collapsed 1-tap quick fire, hotkeys, and remembered expand', () => {
+  test('collapsed pill fires EN opener in 1 click without expanding', async () => {
+    const blob = clip();
+    loadFile.mockImplementation(async (key) => (key === 'greeting_en_morning' ? blob : null));
+    getWorkSlot.mockReturnValue('morning');
+    await renderStrip();
+
+    const quickEn = screen.getByRole('button', { name: /▶ EN/ });
+    expect(quickEn).toHaveAttribute('title', expect.stringContaining('Alt+1'));
+    fireEvent.click(quickEn);
+
+    await waitFor(() => expect(settings.playClipToSink).toHaveBeenCalledWith(
+      blob,
+      settings.sinkVolume,
+      expect.objectContaining({ clipKey: 'greeting_en_morning' }),
+    ));
+  });
+
+  test('Alt+1..8 fires strip slot and Escape stops playback', async () => {
+    const blob = clip();
+    loadFile.mockImplementation(async (key) => (key === 'greeting_es_morning' ? blob : null));
+    getWorkSlot.mockReturnValue('morning');
+    await renderStrip({ micTestMode: true });
+
+    fireEvent.keyDown(window, { key: '2', altKey: true });
+    await waitFor(() => expect(mediaPlay).toHaveBeenCalled());
+    expect(screen.getByRole('status')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(mediaPause).toHaveBeenCalled();
+  });
+
+  test('expanded/collapsed preference persists across mounts', async () => {
+    loadFile.mockImplementation(async () => null);
+    const first = await renderStrip();
+    expect(screen.queryByRole('button', { name: '⚙' })).not.toBeInTheDocument();
+
+    expand();
+    expect(localStorage.getItem(SB_COLLAPSED_KEY)).toBe('0');
+    expect(screen.getByRole('button', { name: '⚙' })).toBeInTheDocument();
+
+    first.unmount();
+    loadFile.mockClear();
+    await renderStrip();
+    expect(screen.getByRole('button', { name: '⚙' })).toBeInTheDocument();
   });
 });
