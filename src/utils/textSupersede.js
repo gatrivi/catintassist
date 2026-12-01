@@ -127,6 +127,20 @@ export function classifySupersede({
 
   // Equal or lower confidence is not a supersede: adopt in place, keep the
   // pane free of two live-looking versions of the same phrase.
+  // v4.227.0: exception — never silently drop a capitalized proper-name token
+  // via QUIET (holds the name readable on screen for the supersede window).
+  const beforeTokens = tokenizeWords(before);
+  const losesCapitalizedName = lostTokens.some((tok) => {
+    const raw = String(tok || '').trim();
+    const clean = raw.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    if (clean.length < 2 || !/^\p{Lu}/u.test(clean)) return false;
+    const idx = beforeTokens.findIndex((w) => w.trim() === raw);
+    return idx > 0 || lostTokens.length > 1;
+  });
+  if (losesCapitalizedName) {
+    return { ...base, mode: SUPERSEDE_MODE.SUPERSEDE, superseded: true, reason: 'proper_name_protection' };
+  }
+
   if (Number.isFinite(prevScore) && Number.isFinite(nextScore)) {
     return nextScore > prevScore + SUPERSEDE_CONF_EPSILON
       ? { ...base, mode: SUPERSEDE_MODE.SUPERSEDE, superseded: true, reason: 'higher_confidence_rewrite' }

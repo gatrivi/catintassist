@@ -88,6 +88,27 @@ describe('textSupersede', () => {
     expect(d.superseded).toBe(false);
   });
 
+  test('capitalized proper names are never silently dropped via QUIET on equal/lower confidence', () => {
+    const d1 = classifySupersede({
+      prevText: 'Mi nombre es María Guadalupe Rodríguez',
+      nextText: 'Mi nombre es María José',
+      prevScores: scores([['Guadalupe', 0.9], ['Rodríguez', 0.9]]),
+      nextScores: scores([['José', 0.5]]),
+    });
+    expect(d1.superseded).toBe(true);
+    expect(d1.mode).toBe(SUPERSEDE_MODE.SUPERSEDE);
+    expect(d1.reason).toBe('proper_name_protection');
+
+    const d2 = classifySupersede({
+      prevText: 'Carlos Mendoza',
+      nextText: 'Charles',
+      prevScores: scores([['Carlos', 0.85], ['Mendoza', 0.85]]),
+      nextScores: scores([['Charles', 0.85]]),
+    });
+    expect(d2.superseded).toBe(true);
+    expect(d2.mode).toBe(SUPERSEDE_MODE.SUPERSEDE);
+  });
+
   test('unknown confidence falls back to the structural supersede default', () => {
     const d = classifySupersede({ prevText: 'he has a fever', nextText: 'he has a headache' });
     expect(d.superseded).toBe(true);

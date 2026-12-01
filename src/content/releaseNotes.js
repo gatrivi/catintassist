@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.227.0',
+    id: 'prevent-lep-name-vanish',
+    highlightElementIds: ['transcript-pane'],
+    es: {
+      title: 'Protección de nombres y borradores al finalizar',
+      intro: 'Evita que los nombres propios del paciente desaparezcan tras mostrarse en pantalla por cambios de carril, reescrituras de baja confianza o finales vacíos.',
+      sections: [{ heading: 'Qué cambió', bullets: ['El motor de subtítulos conserva el borrador visible si un final llega vacío, bloquea cambios de carril que borren nombres propios y retiene nombres en supersede.'] }],
+    },
+    en: {
+      title: 'Protect LEP names & live drafts on finalization',
+      intro: 'Stops patient names from disappearing after render due to 2-socket lane flips, low-confidence rewrites, or empty finalization wipes.',
+      sections: [{ heading: 'What changed', bullets: ['Caption engine preserves visible interims on empty finals, blocks lane flips that drop capitalized names, and holds lost names in supersede mode.'] }],
+    },
+  },
+  {
     version: '4.226.0',
     id: 'call-log-paste-formats-and-show-all',
     highlightElementIds: ['settings-data-import'],

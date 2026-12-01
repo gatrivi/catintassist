@@ -6,6 +6,7 @@ import {
   createCaptionEngineState,
   mergeCaptionsForUi,
   restatedHeadWindow,
+  lostCapitalizedNames,
   splitCaptionRows,
   initEngineFromPersisted,
   reduceTranscriptEvent,
@@ -789,4 +790,135 @@ describe("duplicate suppression from a live session (v4.151.1)", () => {
   // it. Suppressing that needs an audio-span overlap check (payload start+duration),
   // because text containment alone also catches repeats the fixture suite requires
   // (medication words). Do not fix it by containment.
+});
+
+describe("disappearing LEP name and blank-final guards (v4.227.0)", () => {
+  test("lostCapitalizedNames detects lost proper names while matching accent variants", () => {
+    expect(
+      lostCapitalizedNames("Mi nombre es María Guadalupe Rodríguez", "My name is Maria"),
+    ).toEqual(["Guadalupe", "Rodríguez"]);
+    expect(
+      lostCapitalizedNames("Mi nombre es María Guadalupe Rodríguez", "My name is Maria Guadalupe Rodriguez"),
+    ).toEqual([]);
+    expect(lostCapitalizedNames("Dr. Senville called", "someone called")).toEqual(["Senville"]);
+    expect(lostCapitalizedNames("hello there friend", "buenos dias amigo")).toEqual([]);
+  });
+
+  test("2-socket lane flip never drops an LEP full name when the other socket lacks it", () => {
+    const ctx = makeCtx();
+    const t0 = 1_700_000_000_000;
+    const rows1 = reduceTranscriptEvent(
+      [],
+      makeEvent({
+        transcript: "Mi nombre es María Guadalupe Rodríguez",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: true,
+        now: t0,
+        isSilentBreak: true,
+      }),
+      ctx,
+    );
+    const rows2 = reduceTranscriptEvent(
+      rows1,
+      makeEvent({
+        transcript: "My name is Maria and I am calling for an appointment",
+        laneSide: "en",
+        channelKey: "en",
+        confidence: 0.72,
+        isFinal: true,
+        now: t0 + 500,
+        isSilentBreak: false,
+      }),
+      ctx,
+    );
+    expect(rows2[0].text).toContain("Guadalupe");
+    expect(rows2[0].text).toContain("Rodríguez");
+    expect(rows2[0].lang).toBe("es");
+  });
+
+  test("final event stripped to empty by overlap preserves visible interim name (never blanks row)", () => {
+    const ctx = makeCtx();
+    const t0 = 1_700_000_000_000;
+    // Prior finalized row ending with the name
+    let rows = reduceTranscriptEvent(
+      [],
+      makeEvent({
+        transcript: "El nombre es María Guadalupe Rodríguez",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: true,
+        now: t0,
+        isSilentBreak: true,
+      }),
+      ctx,
+    );
+    // New turn opens with an interim containing the full name
+    rows = reduceTranscriptEvent(
+      rows,
+      makeEvent({
+        transcript: "María Guadalupe Rodríguez",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: false,
+        startTime: 8.0,
+        now: t0 + 3000,
+        isSilentBreak: true,
+      }),
+      ctx,
+    );
+    expect(rows).toHaveLength(2);
+    // Final arrives with the same span — overlap strips it against row 1, must NOT blank row 2
+    const afterFinal = reduceTranscriptEvent(
+      rows,
+      makeEvent({
+        transcript: "María Guadalupe Rodríguez",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: true,
+        speechFinal: true,
+        startTime: 8.0,
+        now: t0 + 3400,
+        isSilentBreak: false,
+      }),
+      ctx,
+    );
+    expect(afterFinal).toHaveLength(2);
+    expect(afterFinal[1].text).toBe("María Guadalupe Rodríguez");
+    expect(afterFinal[1].isFinal).toBe(true);
+  });
+
+  test("single-word filler wiped by hallucinationGuard on final drops blank tail row cleanly", () => {
+    const ctx = makeCtx();
+    const t0 = 1_700_000_000_000;
+    const interim = reduceTranscriptEvent(
+      [],
+      makeEvent({
+        transcript: "bueno",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: false,
+        protectionsOn: true,
+        now: t0,
+        isSilentBreak: true,
+      }),
+      ctx,
+    );
+    const finalized = reduceTranscriptEvent(
+      interim,
+      makeEvent({
+        transcript: "bueno",
+        laneSide: "es",
+        channelKey: "es",
+        isFinal: true,
+        speechFinal: true,
+        protectionsOn: true,
+        now: t0 + 300,
+        isSilentBreak: false,
+      }),
+      ctx,
+    );
+    expect(finalized.filter((r) => !r.text?.trim())).toHaveLength(0);
+    expect(finalized).toHaveLength(0);
+  });
 });

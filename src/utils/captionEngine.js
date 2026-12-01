@@ -42,6 +42,39 @@ export const lostDigitRuns = (prevText, nextText) => {
   return [...new Set(digitRunKeys(prevText))].filter((key) => !nextKeys.some((n) => n.includes(key)));
 };
 
+const normalizeNameKey = (word) =>
+  String(word || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+const HONORIFIC_END_RX = /^(?:dr|mr|mrs|ms|sr|sra|dra|prof|st)\.$/i;
+
+/**
+ * v4.227.0: proper-name words already visible in `prevText` that are absent
+ * from `nextText`. Guards non-sentence-initial capitalized words (>=2 letters)
+ * so a 2-socket lane flip cannot erase an LEP full name while normal prose
+ * ("hello there friend" -> "buenos dias...") still switches languages.
+ */
+export const lostCapitalizedNames = (prevText, nextText) => {
+  const prevTokens = String(prevText || '').trim().split(/\s+/).filter(Boolean);
+  if (prevTokens.length < 2) return [];
+  const nextKeys = new Set(
+    String(nextText || '').trim().split(/\s+/).map(normalizeNameKey).filter(Boolean),
+  );
+  const lost = [];
+  for (let i = 1; i < prevTokens.length; i += 1) {
+    const clean = prevTokens[i].replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    if (clean.length < 2 || !/^\p{Lu}/u.test(clean)) continue;
+    const prevTok = prevTokens[i - 1];
+    if (/[.!?…]["')\]]*$/.test(prevTok) && !HONORIFIC_END_RX.test(prevTok)) continue;
+    const key = normalizeNameKey(clean);
+    if (key && !nextKeys.has(key)) lost.push(clean);
+  }
+  return lost;
+};
+
 // v4.181.0 — the digit rule, refined. Old: a digit run may never leave the
 // screen (a weak-model-era workaround: reflows deleted the only copy). New: it
 // may leave a row only if the SAME run is still visible in one of the last 5
@@ -717,11 +750,15 @@ export const reduceTranscriptEvent = (prev, event, ctx) => {
   const textBeforeLane = current.text || '';
 
   if (shouldFinalize) {
-    const merged = (
-      (laneSide === "en" ? current.enFinalized : current.esFinalized) +
-      " " +
-      cleaned
-    ).trim();
+    const baseFinalized = (laneSide === "en" ? current.enFinalized : current.esFinalized) || "";
+    const prevLaneInterim = (laneSide === "en" ? current.enInterim : current.esInterim) || "";
+    // v4.227.0: if an arriving final was stripped to empty (e.g. overlap/restart)
+    // while the row only held an interim, promote the visible interim instead
+    // of wiping it to "" and leaving a blank bubble (ui_blank_caption_skipped).
+    const effectiveCleaned = cleaned.trim()
+      ? cleaned
+      : (!baseFinalized.trim() ? prevLaneInterim : "");
+    const merged = (baseFinalized + " " + effectiveCleaned).trim();
     const finalized = protectionsOn ? hallucinationGuard(merged) : merged;
     if (laneSide === "en") {
       current.enFinalized = finalized;
@@ -738,12 +775,22 @@ export const reduceTranscriptEvent = (prev, event, ctx) => {
 
   const enFull = (current.enFinalized + " " + current.enInterim).trim();
   const esFull = (current.esFinalized + " " + current.esInterim).trim();
+  // v4.227.0: never leave an all-empty row in state (e.g. single filler word
+  // wiped by hallucinationGuard on finalize); drop the tail draft cleanly.
+  if (!enFull && !esFull) {
+    if (prev.length && prev[prev.length - 1].id === current.id) {
+      return prev.slice(0, -1);
+    }
+    return prev;
+  }
   const leftW = enFull.split(/\s+/).filter(Boolean).length;
   const rightW = esFull.split(/\s+/).filter(Boolean).length;
 
   let winnerLang = langForLaneSide("en", pair);
   if (rightW >= leftW + 2) winnerLang = langForLaneSide("es", pair);
   else if (leftW >= rightW + 2) winnerLang = langForLaneSide("en", pair);
+  else if (rightW > leftW) winnerLang = langForLaneSide("es", pair);
+  else if (leftW > rightW) winnerLang = langForLaneSide("en", pair);
   else {
     winnerLang =
       confidence > 0.8 && rightW > 0
@@ -762,6 +809,8 @@ export const reduceTranscriptEvent = (prev, event, ctx) => {
   const lostDigits = lostDigitRuns(textBeforeLane, nextText).filter(
     (key) => !digitsShownElsewhere(prev, current.id, [key]),
   );
+  // v4.227.0: a lane flip may not erase capitalized proper names either.
+  const lostNames = lostCapitalizedNames(textBeforeLane, nextText);
   // v4.199.0: the guard used to FREEZE the bubble for good, so every later
   // word of the paragraph was dropped. Now:
   //  - a number that GREW is not lost (see lostDigitRuns);
@@ -770,9 +819,13 @@ export const reduceTranscriptEvent = (prev, event, ctx) => {
   //  - a changed number (4567 → 4568) still holds the old text, but only
   //    while no real speech follows: 4+ new words = the newer text wins.
   const prevSide = current.lang ? laneSideForLang(current.lang, pair) : null;
-  if (lostDigits.length && prevSide && prevSide !== winSide) {
+  if ((lostDigits.length || lostNames.length) && prevSide && prevSide !== winSide) {
     const keepText = prevSide === "en" ? enFull : esFull;
-    if (keepText.trim() && !lostDigitRuns(textBeforeLane, keepText).length) {
+    if (
+      keepText.trim() &&
+      (!lostDigits.length || !lostDigitRuns(textBeforeLane, keepText).length) &&
+      (!lostNames.length || !lostCapitalizedNames(textBeforeLane, keepText).length)
+    ) {
       winSide = prevSide;
       winnerLang = current.lang;
       nextText = keepText;
