@@ -1,49 +1,62 @@
-/* IdleMonthCalendar (v4.220.0) — Emoji work-hour calendar in off-call idle view */
+/* IdleMonthCalendar (v4.229.0) — Proportional 50m segmented meters & 900x600 responsive grid */
 .idle-calendar {
+  container-type: inline-size;
   width: 100%;
   max-width: 760px;
   background: #0f172a;
   border: 1px solid #1e293b;
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
   color: #e2e8f0;
   font-family: var(--font-mono, monospace);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.4rem;
 }
 
 .idle-calendar__header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   border-bottom: 1px solid #1e293b;
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
 }
 
 .idle-calendar__title {
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: #f8fafc;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
-.idle-calendar__sub {
-  font-size: 0.68rem;
-  color: #94a3b8;
-  font-weight: 500;
+.idle-calendar__target-pill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+}
+
+.idle-calendar__header-note {
+  font-size: 0.62rem;
+  color: #64748b;
 }
 
 .idle-calendar__dows {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 0.3rem;
+  gap: 0.25rem;
   text-align: center;
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   font-weight: 700;
   color: #64748b;
   text-transform: uppercase;
@@ -52,61 +65,103 @@
 .idle-calendar__grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .idle-calendar__cell {
   background: #1e293b;
   border: 1px solid #334155;
-  border-radius: 8px;
-  padding: 0.3rem 0.25rem;
-  min-height: 58px;
+  border-radius: 6px;
+  padding: 0.24rem 0.3rem;
+  min-height: 44px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  transition: all 0.15s ease-out;
+  justify-content: space-between;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
   cursor: pointer;
   position: relative;
+  min-width: 0;
 }
 
-.idle-calendar__cell:hover:not(.idle-calendar__cell--future) {
+.idle-calendar__cell--empty {
+  opacity: 0;
+  pointer-events: none;
+  cursor: default;
+}
+
+.idle-calendar__cell:hover:not(.idle-calendar__cell--future):not(.idle-calendar__cell--empty) {
   border-color: #60a5fa;
-  background: #1e293b;
-  transform: translateY(-1px);
+  background: #243247;
+}
+
+.idle-calendar__cell--done {
+  border-color: rgba(16, 185, 129, 0.42);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.idle-calendar__cell--partial {
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.idle-calendar__cell--missed {
+  background: rgba(15, 23, 42, 0.8);
+  border-color: rgba(239, 68, 68, 0.22);
 }
 
 .idle-calendar__cell--today {
   border-color: #3b82f6 !important;
-  background: rgba(59, 130, 246, 0.12) !important;
-  box-shadow: 0 0 12px rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.14) !important;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
 }
 
 .idle-calendar__cell--future {
-  opacity: 0.6;
+  opacity: 0.58;
   cursor: default;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(15, 23, 42, 0.55);
   border-color: #1e293b;
 }
 
-.idle-calendar__cell--weekend {
+.idle-calendar__cell--weekend.idle-calendar__cell--rest,
+.idle-calendar__cell--rest {
   background: rgba(15, 23, 42, 0.4);
   border-color: #1e293b;
+}
+
+.idle-calendar__cell--editing {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: #3b82f6;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+}
+
+.idle-calendar__edit-input {
+  width: 92%;
+  font-size: 0.72rem;
+  text-align: center;
+  background: #0f172a;
+  border: 1px solid #3b82f6;
+  border-radius: 4px;
+  color: #fff;
+  outline: none;
+  font-weight: 800;
+  padding: 1px 2px;
 }
 
 .idle-calendar__day-top {
   width: 100%;
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 0 0.15rem;
-  margin-bottom: 0.2rem;
+  align-items: baseline;
+  gap: 0.15rem;
+  min-width: 0;
 }
 
 .idle-calendar__day-num {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   font-weight: 700;
   color: #94a3b8;
+  white-space: nowrap;
 }
 
 .idle-calendar__cell--today .idle-calendar__day-num {
@@ -115,99 +170,187 @@
 }
 
 .idle-calendar__day-mins {
-  font-size: 0.58rem;
+  font-size: 0.56rem;
   font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.idle-calendar__cell--done .idle-calendar__day-mins {
+  color: #34d399;
+}
+
+.idle-calendar__cell--missed .idle-calendar__day-mins {
   color: #64748b;
 }
 
 .idle-calendar__cell--today .idle-calendar__day-mins {
   color: #93c5fd;
+  font-weight: 700;
 }
 
+/* Fixed-height meter slot — never wraps or expands cell height */
 .idle-calendar__emojis {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem;
-  justify-content: center;
-  align-items: center;
   width: 100%;
-  padding: 0.1rem 0;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.idle-emoji {
-  font-size: 0.85rem;
+.idle-day-meter {
+  width: 100%;
+  height: 8px;
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+}
+
+.idle-day-meter__seg,
+.idle-day-meter__bar {
+  flex: 1;
+  height: 100%;
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.idle-day-meter__bar {
+  border-radius: 4px;
+}
+
+.idle-day-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.25s ease-out;
+}
+
+.idle-day-meter--done .idle-day-meter__fill {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.idle-day-meter--partial .idle-day-meter__fill {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
+}
+
+.idle-day-meter--today .idle-day-meter__fill {
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.65);
+}
+
+.idle-day-meter--missed .idle-day-meter__seg,
+.idle-day-meter--missed .idle-day-meter__bar {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.idle-day-meter--future .idle-day-meter__seg,
+.idle-day-meter--future .idle-day-meter__bar {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.idle-day-rest {
+  opacity: 0.42;
+  font-size: 0.68rem;
   line-height: 1;
-  display: inline-block;
   user-select: none;
-}
-
-.idle-emoji--done {
-  opacity: 1;
-  filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.6));
-  transform: scale(1.05);
-}
-
-.idle-emoji--todo {
-  opacity: 0.22;
-  filter: grayscale(1);
-}
-
-.idle-emoji--rest {
-  opacity: 0.35;
-  font-size: 0.75rem;
 }
 
 .idle-calendar__legend {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   color: #94a3b8;
   border-top: 1px solid #1e293b;
-  padding-top: 0.4rem;
+  padding-top: 0.32rem;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .idle-calendar__legend-items {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .idle-calendar__legend-item {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.25rem;
 }
 
-.idle-calendar__tabs {
-  display: flex;
-  gap: 0.3rem;
-  background: #111827;
-  padding: 0.2rem;
-  border-radius: 6px;
-  border: 1px solid #1f2937;
+.idle-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 6px;
+  border-radius: 2px;
 }
 
-.idle-calendar__tab-btn {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  font-size: 0.72rem;
+.idle-legend-swatch--done { background: #10b981; }
+.idle-legend-swatch--partial { background: #f59e0b; }
+.idle-legend-swatch--today { background: #38bdf8; }
+
+.idle-calendar__today-summary {
+  color: #38bdf8;
   font-weight: 700;
-  padding: 0.25rem 0.55rem;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.15s ease-out;
 }
 
-.idle-calendar__tab-btn:hover {
-  color: #f3f4f6;
+/* Narrow pane (e.g. 900x600 with sidebars open) */
+@container (max-width: 520px) {
+  .idle-calendar {
+    padding: 0.45rem 0.5rem;
+    gap: 0.3rem;
+  }
+  .idle-calendar__header-note {
+    display: none;
+  }
+  .idle-calendar__cell {
+    min-height: 36px;
+    padding: 0.18rem 0.2rem;
+  }
+  .idle-calendar__day-num {
+    font-size: 0.58rem;
+  }
+  .idle-calendar__day-mins {
+    font-size: 0.5rem;
+  }
+  .idle-day-meter {
+    height: 6px;
+    gap: 1px;
+  }
 }
 
-.idle-calendar__tab-btn.is-active {
-  background: #2563eb;
-  color: #ffffff;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.4);
+@container (max-width: 380px) {
+  .idle-calendar__legend-items {
+    display: none;
+  }
+}
+
+/* Short viewport (900x600 small app window) */
+@media (max-height: 700px) {
+  .idle-calendar {
+    padding: 0.42rem 0.6rem;
+    gap: 0.26rem;
+  }
+  .idle-calendar__header {
+    padding-bottom: 0.25rem;
+  }
+  .idle-calendar__cell {
+    min-height: 36px;
+    padding: 0.18rem 0.24rem;
+  }
+  .idle-calendar__emojis {
+    height: 9px;
+  }
+  .idle-day-meter {
+    height: 6px;
+  }
+  .idle-calendar__legend {
+    padding-top: 0.24rem;
+    font-size: 0.6rem;
+  }
 }

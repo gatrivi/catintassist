@@ -25,17 +25,38 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.229.0',
+    id: 'soundboard-door-and-calendar-meters',
+    actionEvent: 'cat_open_soundboard_view',
+    highlightElementIds: ['header-soundboard-btn', 'idle-view-tab-calendar'],
+    es: {
+      title: 'Botón directo al Soundboard + barras de progreso 50m',
+      intro: 'Ahora tenés el botón 🎛️ en la barra superior (fuera de llamada) y el acceso directo acá abajo para abrir el Soundboard Studio. Además, el calendario reemplaza los emojis amontonados por barras proporcionales de 50m pensadas para 900×600.',
+      ctaLabel: '🎛️ Abrir Soundboard',
+      sections: [{ heading: 'Qué cambió', bullets: ['Header fuera de llamada: botón 🎛️ al lado de 🎯; el cartel incluye «Abrir Soundboard»; calendario mensual con barras de 50m y vista compacta.'] }],
+    },
+    en: {
+      title: 'Direct Soundboard button + 50m progress meter calendar',
+      intro: 'Adds a 1-tap 🎛️ Soundboard button in the off-call top bar (plus a direct CTA below), and upgrades the idle calendar from wrapping cat piles to fixed-height 50m progress bars sized for 900×600.',
+      ctaLabel: '🎛️ Open Soundboard',
+      sections: [{ heading: 'What changed', bullets: ['Off-call header: 🎛️ Soundboard button next to 🎯; release modal action CTA; proportional 50m calendar meters for 900×600.'] }],
+    },
+  },
+  {
     version: '4.228.0',
     id: 'oncall-greetings-quick-fire-hotkeys',
-    highlightElementIds: ['transcript-pane'],
+    actionEvent: 'cat_open_soundboard_view',
+    highlightElementIds: ['header-soundboard-btn'],
     es: {
       title: 'Saludos en 1 toque, atajos Alt+1..8 y barra limpia',
       intro: 'La barra de saludos ahora permite disparar los 4 saludos principales en 1 toque sin expandirla, suma atajos Alt+1..8 (Esc detiene), recuerda si la dejaste abierta y quita la casilla duplicada de Monitor.',
+      ctaLabel: '🎛️ Abrir Soundboard',
       sections: [{ heading: 'Qué cambió', bullets: ['Barra contraída: botones rápidos ▶ EN / ES / Hold; atajos Alt+1..8 + Esc; estado expandido guardado; sin casilla duplicada.'] }],
     },
     en: {
       title: '1-tap quick greetings, Alt+1..8 hotkeys & cleaner bar',
       intro: 'The collapsed greeting bar now shows 1-tap quick-fire buttons for your top 4 clips, adds Alt+1..8 hotkeys (Esc stops), remembers expand/collapse state, and removes the duplicate Monitor checkbox.',
+      ctaLabel: '🎛️ Open Soundboard',
       sections: [{ heading: 'What changed', bullets: ['Collapsed quick-fire pills (▶ EN/ES/Hold), Alt+1..8 hotkeys + Esc stop, persisted expand state, and cleaner expanded strip.'] }],
     },
   },

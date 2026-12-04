@@ -1,15 +1,16 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { IdleMonthCalendar } from './IdleMonthCalendar';
 import * as Session from '../contexts/SessionContext';
 
 afterEach(() => {
+  jest.useRealTimers();
   jest.restoreAllMocks();
   localStorage.clear();
 });
 
 describe('IdleMonthCalendar', () => {
-  test('renders month title and days of week', () => {
+  test('renders month title, days of week, and compact legend', () => {
     jest.spyOn(Session, 'useSession').mockReturnValue({
       stats: { goalMinutes: 5500, monthlyMinutes: 1000, dailyMinutes: 150 },
       dailyLog: {},
@@ -19,13 +20,17 @@ describe('IdleMonthCalendar', () => {
     render(<IdleMonthCalendar />);
     expect(screen.getByText(/Mon/)).toBeInTheDocument();
     expect(screen.getByText(/Fri/)).toBeInTheDocument();
-    expect(screen.getByText(/Solid = 50m done/)).toBeInTheDocument();
-    expect(screen.getByText(/Faded = 50m to do/)).toBeInTheDocument();
+    expect(screen.getByText(/Done/)).toBeInTheDocument();
+    expect(screen.getByText(/Partial/)).toBeInTheDocument();
+    expect(screen.getByText(/Rest/)).toBeInTheDocument();
   });
 
-  test('renders today with solid and faded emoji blocks according to worked minutes', () => {
+  test('renders proportional 50m segment fills on today cell', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-03T12:00:00'));
+
     jest.spyOn(Session, 'useSession').mockReturnValue({
-      stats: { goalMinutes: 5500, monthlyMinutes: 1000, dailyMinutes: 150 }, // 150m = 3 blocks done
+      stats: { goalMinutes: 5500, monthlyMinutes: 125, dailyMinutes: 125 },
       dailyLog: {},
       goalWorkDays: 28,
     });
@@ -33,10 +38,52 @@ describe('IdleMonthCalendar', () => {
     const { container } = render(<IdleMonthCalendar />);
     const todayCell = container.querySelector('.idle-calendar__cell--today');
     expect(todayCell).toBeInTheDocument();
-    
-    const doneEmojis = todayCell.querySelectorAll('.idle-emoji--done');
-    const todoEmojis = todayCell.querySelectorAll('.idle-emoji--todo');
-    expect(doneEmojis.length).toBe(3); // 150m / 50m = 3 done
-    expect(todoEmojis.length).toBeGreaterThanOrEqual(1); // remaining blocks
+
+    const fills = Array.from(todayCell.querySelectorAll('.idle-day-meter__fill')).map((el) => el.style.width);
+    expect(fills[0]).toBe('100%');
+    expect(fills[1]).toBe('100%');
+    expect(fills[2]).toBe('50%');
+    expect(fills.slice(3).every((w) => w === '0%')).toBe(true);
+  });
+
+  test('collapses to a continuous bar when daily target exceeds 10 blocks', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-25T12:00:00'));
+
+    jest.spyOn(Session, 'useSession').mockReturnValue({
+      stats: { goalMinutes: 16500, monthlyMinutes: 2000, dailyMinutes: 150 },
+      dailyLog: {},
+      goalWorkDays: 28,
+    });
+
+    const { container } = render(<IdleMonthCalendar />);
+    const todayCell = container.querySelector('.idle-calendar__cell--today');
+    expect(todayCell.querySelector('.idle-day-meter--continuous')).toBeInTheDocument();
+    expect(todayCell.querySelector('.idle-day-meter__bar')).toBeInTheDocument();
+    expect(todayCell.querySelectorAll('.idle-day-meter__seg')).toHaveLength(0);
+  });
+
+  test('clicking a past day opens inline editor and commits edit', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-05T12:00:00'));
+    const editPastDay = jest.fn();
+
+    jest.spyOn(Session, 'useSession').mockReturnValue({
+      stats: { goalMinutes: 5500, monthlyMinutes: 300, dailyMinutes: 0 },
+      dailyLog: {},
+      goalWorkDays: 28,
+      editPastDay,
+    });
+
+    const { container } = render(<IdleMonthCalendar />);
+    const dayCells = container.querySelectorAll('.idle-calendar__cell:not(.idle-calendar__cell--empty)');
+    // Click day 2 (past day)
+    fireEvent.click(dayCells[1]);
+    const input = container.querySelector('.idle-calendar__edit-input');
+    expect(input).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '240' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(editPastDay).toHaveBeenCalledWith(new Date(2026, 11, 2).toDateString(), 240);
   });
 });

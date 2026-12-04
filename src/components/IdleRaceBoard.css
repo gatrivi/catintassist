@@ -161,17 +161,28 @@
 .race-board__stat--bad { border-color: var(--rb-bad); }
 .race-board__stat--bad b { color: var(--rb-bad); }
 
-/* Narrow pane: hero cards wrap, 2×2 stats. */
+/* Narrow pane: keep 3 hero cards side-by-side compactly down to 360px, 2×2 stats. */
 @container (max-width: 520px) {
-  .race-board__heroes { grid-template-columns: 1fr; }
+  .race-board__heroes { gap: 0.35rem; }
+  .race-board__hero { padding: 0.4rem 0.25rem; }
+  .race-board__hero-label { font-size: 0.58rem; }
+  .race-board__hero-val { font-size: clamp(1.05rem, 4cqi, 1.5rem); }
+  .race-board__hero-sub { font-size: 0.6rem; }
   .race-board__stats { grid-template-columns: repeat(2, 1fr); }
 }
-/* Very narrow: heroes + bar + MO AVG only. */
-@container (max-width: 340px) {
+/* Very narrow: stack heroes, bar + MO AVG only. */
+@container (max-width: 360px) {
+  .race-board__heroes { grid-template-columns: 1fr; }
   .race-board__action, .race-board__stat:not(:first-child) { display: none; }
   .race-board__stats { grid-template-columns: 1fr; }
 }
-/* Short window (old 4:3 monitors / docked pane): drop the stat tiles. */
+/* Short viewport (900x600 small app window): tighten vertical rhythm. */
+@media (max-height: 700px) {
+  .race-board { padding: 0.35rem 0.75rem; gap: 0.35rem; }
+  .race-board__hero { padding: 0.38rem 0.35rem; }
+  .race-board__hero-val { font-size: clamp(1.15rem, 3.8cqi, 1.65rem); margin: 0.1rem 0; }
+}
+/* Very short window (old 4:3 monitors / docked pane): drop the stat tiles. */
 @media (max-height: 520px) {
   .race-board__stats { display: none; }
 }

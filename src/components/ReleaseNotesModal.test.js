@@ -69,4 +69,23 @@ describe('ReleaseNotesModal', () => {
     );
     expect(container.firstChild).toBeNull();
   });
+
+  test('renders action CTA when note defines actionEvent and ctaLabel', () => {
+    const onGotIt = jest.fn();
+    const onOpenSoundboard = jest.fn();
+    window.addEventListener('cat_open_soundboard_view', onOpenSoundboard);
+    const noteWithCta = {
+      ...mockNote,
+      actionEvent: 'cat_open_soundboard_view',
+      es: { ...mockNote.es, ctaLabel: '🎛️ Abrir Soundboard' },
+      en: { ...mockNote.en, ctaLabel: '🎛️ Open Soundboard' },
+    };
+    render(
+      <ReleaseNotesModal open note={noteWithCta} onGotIt={onGotIt} onLater={() => {}} onNever={() => {}} />,
+    );
+    fireEvent.click(screen.getByText('🎛️ Abrir Soundboard'));
+    expect(onGotIt).toHaveBeenCalledTimes(1);
+    expect(onOpenSoundboard).toHaveBeenCalledTimes(1);
+    window.removeEventListener('cat_open_soundboard_view', onOpenSoundboard);
+  });
 });

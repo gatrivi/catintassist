@@ -168,7 +168,7 @@ export const IdleRaceBoard = () => {
               boxShadow: viewMode === 'calendar' ? '0 0 8px rgba(37,99,235,0.4)' : 'none',
             }}
           >
-            📅 Calendar (50m Emojis)
+            📅 Month Calendar
           </button>
           <button
             id="idle-view-tab-race"
@@ -192,7 +192,7 @@ export const IdleRaceBoard = () => {
       </div>
 
       {viewMode === 'calendar' ? (
-        <IdleMonthCalendar onSwitchToRace={() => handleSelectView('race')} />
+        <IdleMonthCalendar raceModel={model} />
       ) : (
         <>
           <div className="race-board__track" role="img" aria-label={`You ${Math.round(model.youPct)}% · pace ${Math.round(model.ghostPct)}%`}>

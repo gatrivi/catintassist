@@ -37,6 +37,16 @@ export const ReleaseNotesModal = ({
     });
   }, []);
 
+  const handleCta = useCallback(() => {
+    const evt = note?.actionEvent;
+    if (onGotIt) onGotIt();
+    if (evt) {
+      try {
+        window.dispatchEvent(new CustomEvent(evt));
+      } catch (_) {}
+    }
+  }, [note, onGotIt]);
+
   if (!open || !note) return null;
 
   const copy = getCopyForLang(note, lang) || getCopyForLang(note, DEFAULT_RELEASE_NOTES_LANG);
@@ -94,6 +104,11 @@ export const ReleaseNotesModal = ({
         </div>
 
         <footer className="release-notes-footer">
+          {note?.actionEvent && copy?.ctaLabel && (
+            <button type="button" className="release-notes-btn release-notes-btn--cta" onClick={handleCta}>
+              {copy.ctaLabel}
+            </button>
+          )}
           <button type="button" className="release-notes-btn release-notes-btn--primary" onClick={onGotIt}>
             {labels.gotIt}
           </button>

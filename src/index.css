@@ -3936,6 +3936,12 @@ body {
   color: #fde68a;
 }
 
+.release-notes-btn--cta {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
 .release-notes-btn--ghost {
   color: rgba(148, 163, 184, 0.95);
 }

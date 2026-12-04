@@ -8,7 +8,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test('renders heroes and default emoji calendar when a goal exists', () => {
+test('renders heroes and default month calendar when a goal exists', () => {
   jest.spyOn(Session, 'useSession').mockReturnValue({
     stats: { goalMinutes: 13200, monthlyMinutes: 1032, dailyMinutes: 0 },
     dailyLog: {},
@@ -19,7 +19,7 @@ test('renders heroes and default emoji calendar when a goal exists', () => {
   expect(screen.getByText(/MONTH PACE GAP/)).toBeInTheDocument();
   expect(screen.getByText(/month-to-date/)).toBeInTheDocument();
   expect(screen.getByText(/MONTH PROGRESS/)).toBeInTheDocument();
-  expect(screen.getByText(/Calendar \(50m Emojis\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Month Calendar/)).toBeInTheDocument();
 });
 
 test('can switch to race track view and see MO AVG and stats', () => {

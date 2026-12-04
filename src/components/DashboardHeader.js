@@ -590,6 +590,27 @@ const SessionControlsSticky = React.memo(({
             </ElementHintTarget>
           )}
 
+          {!isActive && onOpenSoundboard && (
+            <ElementHintTarget
+              elementId="header-soundboard-btn"
+              guideKey="soundboard"
+              heading="Soundboard Studio"
+              body="Record & organize 1-tap greetings (Alt+1..8). Off-call only."
+              color="#38bdf8"
+            >
+              <button
+                id="header-soundboard-btn"
+                type="button"
+                className={`header-chrome-btn${soundboardOpen ? ' is-on' : ''}`}
+                onClick={onOpenSoundboard}
+                aria-pressed={soundboardOpen}
+                title="Soundboard Studio — record & organize greetings (off-call)"
+              >
+                🎛️
+              </button>
+            </ElementHintTarget>
+          )}
+
           {isActive && (
             <>
               <ElementHintTarget

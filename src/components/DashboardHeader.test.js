@@ -515,4 +515,32 @@ describe('call-banked coin burst (v4.208.0)', () => {
     expect(connectingBtn).toBeDisabled();
     expect(connectingBtn).toHaveTextContent(/CONNECTING/i);
   });
+
+  test('v4.229.0 renders #header-soundboard-btn off-call and hides it during active calls', () => {
+    const onOpenSoundboard = jest.fn();
+    mockSession.isActive = false;
+    const { container, rerender } = render(
+      <DashboardHeader
+        offCallWorkspace="scoreboard"
+        connectionState="idle"
+        onOpenSoundboard={onOpenSoundboard}
+        soundboardOpen={false}
+      />,
+    );
+    const sbBtn = container.querySelector('#header-soundboard-btn');
+    expect(sbBtn).not.toBeNull();
+    fireEvent.click(sbBtn);
+    expect(onOpenSoundboard).toHaveBeenCalledTimes(1);
+
+    mockSession.isActive = true;
+    rerender(
+      <DashboardHeader
+        offCallWorkspace="scoreboard"
+        connectionState="connected"
+        onOpenSoundboard={onOpenSoundboard}
+        soundboardOpen={false}
+      />,
+    );
+    expect(container.querySelector('#header-soundboard-btn')).toBeNull();
+  });
 });
