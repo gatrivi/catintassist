@@ -319,6 +319,17 @@ def parse_query(path):
     return out
 
 
+def max_buffer_for(provider):
+    """Hard-finalize cap per provider.
+
+    Groq is finals-only, so its FIRST text waits for this cap (or a silence
+    pause). The app's stall watchdog reconnects at ~12s with no words — a
+    12s cap + REST latency loses that race every time during continuous
+    speech (zero words, reconnect loop). 5s lands the first final at ~6s.
+    """
+    return 5.0 if provider == "groq" else MAX_BUFFER_SEC
+
+
 async def send_error(websocket, message):
     print(f"[gateway] {message}")
     try:
@@ -462,7 +473,7 @@ async def handle(websocket, path_arg=None):
             # groq: finals ONLY. An interim re-POSTs the growing buffer, which
             # burns the free-tier audio-seconds quota several times over.
             grew = (len(buf) - last_interim_len) >= int(INTERIM_STEP_SEC * BYTES_PER_SEC)
-            should_final = (silence and buf_secs >= MIN_FINAL_SEC) or buf_secs >= MAX_BUFFER_SEC
+            should_final = (silence and buf_secs >= MIN_FINAL_SEC) or buf_secs >= max_buffer_for(provider)
             if not (should_final or (grew and provider != "groq")):
                 continue
             snapshot = bytes(buf)

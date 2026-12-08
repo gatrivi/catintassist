@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.232.3',
+    id: 'groq-first-text-race',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Groq: texto más rápido al empezar',
+      intro: 'El gateway Groq ahora finaliza cada 5s en vez de 12s: la primera transcripción llega antes de que el watchdog reconecte. Reinicia el gateway para aplicar el cambio.',
+      sections: [{ heading: 'Acción', bullets: ['Reinicia run.ps1 --provider groq y pulsa CONNECT.'] }],
+    },
+    en: {
+      title: 'Groq: first text arrives sooner',
+      intro: 'The Groq gateway now finalizes every 5s instead of 12s, so the first transcript lands before the watchdog reconnects. Restart the gateway to apply.',
+      sections: [{ heading: 'Action', bullets: ['Restart run.ps1 --provider groq, then press CONNECT.'] }],
+    },
+  },
+  {
     version: '4.232.2',
     id: 'groq-key-always-visible',
     highlightElementIds: ['settings-stt-source'],

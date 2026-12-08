@@ -2,6 +2,10 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.232.3 - Groq first-text race fix (5s buffer cap)
+
+- **Gateway (`server.py`):** Groq hard-finalize cap 12s → 5s (`max_buffer_for`). Finals-only meant the first text could land at ~12s+REST, racing the app's ~12.4s stall watchdog — reconnect killed the chunk, zero words forever. **Restart the gateway to pick this up.**
+
 ## v4.232.2 - Groq/AssemblyAI key fields always visible in Settings
 
 - **Settings (`SettingsPanel.js`):** both gateway key fields now always render under STT source (v4.232.1 hid them until the provider was selected — undiscoverable).

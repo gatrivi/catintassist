@@ -114,6 +114,13 @@ def test_resolve_provider_key_precedence():
     assert server.resolve_provider_key(None, "GROQ_API_KEY") is None
 
 
+def test_max_buffer_for():
+    # Groq cap must stay well under the app's ~12s stall watchdog (v4.232.3).
+    assert server.max_buffer_for("groq") == 5.0
+    assert server.max_buffer_for("local") == server.MAX_BUFFER_SEC
+    assert server.max_buffer_for("assemblyai") == server.MAX_BUFFER_SEC
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -124,4 +131,5 @@ if __name__ == "__main__":
     test_aai_turn_to_result()
     test_transcribe_any_dispatch_local_fallback()
     test_resolve_provider_key_precedence()
-    print("PASS test_gateway (9 tests)")
+    test_max_buffer_for()
+    print("PASS test_gateway (10 tests)")
