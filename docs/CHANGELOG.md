@@ -2,6 +2,11 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.232.4 - Bubble colors by column (white source / grey translation) + parallel Groq posts
+
+- **Colors (`wordConfidenceAlign.js`, `index.css`):** plain/mid words no longer carry inline `#ffffff` — they inherit the column (`.bubble-col-source` white, `.bubble-col-translation` grey). Inline white was beating the translation grey on confidence-rendered paths ("sometimes respected"). Mid-confidence now signals via opacity 0.72, not slate `#cbd5e1`. Low-conf amber + superseded/repeat signals unchanged.
+- **Gateway (`server.py`):** Groq posts run on a 2-worker executor without `MODEL_LOCK` (EN/ES sockets no longer queue behind each other); local Whisper stays serial. Finals-only preserved — quota unchanged (~1× audio-seconds).
+
 ## v4.232.3 - Groq first-text race fix (5s buffer cap)
 
 - **Gateway (`server.py`):** Groq hard-finalize cap 12s → 5s (`max_buffer_for`). Finals-only meant the first text could land at ~12s+REST, racing the app's ~12.4s stall watchdog — reconnect killed the chunk, zero words forever. **Restart the gateway to pick this up.**

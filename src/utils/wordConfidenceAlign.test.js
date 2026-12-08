@@ -26,7 +26,17 @@ describe('wordConfidenceAlign', () => {
     expect(low.className).toContain('confidence-word--low');
     expect(low.className).toContain('confidence-word--tentative');
     const high = confidenceVisualFor(0.95, true);
-    expect(high.color).toBe('#ffffff');
+    expect(high.color).toBeUndefined(); // inherits column color (v4.232.4)
+  });
+
+  // v4.232.4: transcription white / translation grey comes from the column,
+  // never from inline word colors. Mid signals via opacity only.
+  test('plain and mid tiers carry no inline color', () => {
+    expect(confidenceVisualFor(null, true).color).toBeUndefined();
+    const mid = confidenceVisualFor(0.75, true);
+    expect(mid.color).toBeUndefined();
+    expect(mid.opacity).toBe(0.72);
+    expect(mid.className).toContain('confidence-word--mid');
   });
 
   // v4.121.0: digit runs consume DG tokens, min confidence wins.

@@ -129,6 +129,12 @@ def test_groq_headers():
     assert h["User-Agent"].startswith("catintassist-gateway/")
 
 
+def test_executor_for():
+    assert server.executor_for("groq") is server.GROQ_EXECUTOR
+    assert server.executor_for("local") is server.EXECUTOR
+    assert server.executor_for("assemblyai") is server.EXECUTOR
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -141,4 +147,5 @@ if __name__ == "__main__":
     test_resolve_provider_key_precedence()
     test_max_buffer_for()
     test_groq_headers()
-    print("PASS test_gateway (11 tests)")
+    test_executor_for()
+    print("PASS test_gateway (12 tests)")

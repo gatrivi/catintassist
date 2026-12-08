@@ -6702,6 +6702,15 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   }
 }
 
+/* v4.232.4 — one color rule per role: transcription white, translation grey.
+   Plain words inherit (no inline color — see wordConfidenceAlign.js); only
+   protected tokens (digits/names) and signals (low-conf amber, superseded
+   grey, repeat dim) paint their own color on top. */
+.bubble-col-source {
+  color: #ffffff;
+  text-align: left;
+}
+
 .bubble-col-translation {
   text-align: left;
 }
@@ -6718,7 +6727,8 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
 }
 
 .confidence-word--mid {
-  color: #cbd5e1;
+  color: inherit; /* v4.232.4: column color (white/grey), dimmed by opacity */
+  opacity: 0.72;
 }
 
 .confidence-word--low {

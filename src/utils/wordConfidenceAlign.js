@@ -77,16 +77,25 @@ export const alignWordConfidence = (displayText, wordConfidence = [], lang = 'en
   return aligned;
 };
 
-/** Visual tier for a confidence score — color-first, not opacity-only. */
+/**
+ * Visual tier for a confidence score.
+ *
+ * v4.232.4: plain/mid words carry NO color (undefined → inherit the column:
+ * source = white via `.bubble-col-source`, translation = grey via
+ * `.bubble-col-translation`). The old inline `#ffffff` beat the translation
+ * grey on every confidence-rendered path — "white sometimes, grey sometimes".
+ * Mid confidence keeps its signal through opacity (0.72), not a grey hue.
+ * Low still paints amber (distinct signal, source column only in practice).
+ */
 export const confidenceVisualFor = (confidence, isFinal = true) => {
   if (!Number.isFinite(confidence)) {
-    return { color: '#ffffff', className: '', opacity: 1 };
+    return { color: undefined, className: '', opacity: 1 };
   }
   if (confidence >= 0.85) {
-    return { color: '#ffffff', className: '', opacity: 1 };
+    return { color: undefined, className: '', opacity: 1 };
   }
   if (confidence >= 0.65) {
-    return { color: '#cbd5e1', className: 'confidence-word--mid', opacity: 1 };
+    return { color: undefined, className: 'confidence-word--mid', opacity: 0.72 };
   }
   const tentative = !isFinal ? ' confidence-word--tentative' : '';
   return {

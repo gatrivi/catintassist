@@ -62,7 +62,13 @@ MODEL = None                # WhisperModel, loaded eagerly (local) or lazily
 MODEL_ARGS = ("large-v3-turbo", "cpu", "int8")
 MODEL_LOCK = None           # asyncio.Lock, created inside the running loop
 MODEL_LOAD_LOCK = threading.Lock()
-EXECUTOR = ThreadPoolExecutor(max_workers=1)    # one transcribe at a time
+EXECUTOR = ThreadPoolExecutor(max_workers=1)    # local whisper: CPU-serial, one at a time
+GROQ_EXECUTOR = ThreadPoolExecutor(max_workers=2)  # groq: REST posts — EN/ES sockets in parallel
+
+
+def executor_for(provider):
+    """Local whisper is CPU-bound (serial); Groq posts are network-bound (parallel)."""
+    return GROQ_EXECUTOR if provider == "groq" else EXECUTOR
 
 
 def load_model(size, device, compute):
@@ -240,8 +246,10 @@ def transcribe_any(pcm: bytes, lang, provider, key=None):
 
 async def run_transcribe(pcm: bytes, lang, provider="local", key=None):
     loop = asyncio.get_running_loop()
-    async with MODEL_LOCK:
-        return await loop.run_in_executor(EXECUTOR, transcribe_any, pcm, lang, provider, key)
+    if provider == "groq":  # network-bound: no lock, parallel posts (latency)
+        return await loop.run_in_executor(executor_for(provider), transcribe_any, pcm, lang, provider, key)
+    async with MODEL_LOCK:  # CPU whisper: serialize or thrash
+        return await loop.run_in_executor(executor_for(provider), transcribe_any, pcm, lang, provider, key)
 
 
 # --- AssemblyAI streaming bridge -------------------------------------------

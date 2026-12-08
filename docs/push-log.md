@@ -183,3 +183,5 @@
 | 2026-12-08T18:51:53.427Z | 308c31d | v4.232.0 Groq + AssemblyAI STT |
 | 2026-12-08T19:08:42.655Z | e456926 | v4.232.1 Groq key in Settings |
 | 2026-12-08T19:20:44.368Z | 8609ce3 | v4.232.2 Groq key always visible |
+| 2026-12-08T19:28:31.452Z | 8747e25 | v4.232.3 Groq first-text fix |
+| 2026-12-08T21:26:45.411Z | d388c92 | fix(gateway): Groq UA 403 + drop-on-error |

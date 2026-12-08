@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.232.4',
+    id: 'bubble-colors-column-rule',
+    highlightElementIds: [],
+    es: {
+      title: 'Colores de burbuja siempre respetados',
+      intro: 'Transcripción siempre blanca y traducción siempre gris: el color ahora lo pone la columna, no cada palabra. Groq además postea EN y ES en paralelo (menos latencia, sin tocar cuota).',
+      sections: [{ heading: 'Qué cambió', bullets: ['Las palabras sin marca de confianza heredan el color de su columna; mid-confidence se distingue por opacidad, no por gris.'] }],
+    },
+    en: {
+      title: 'Bubble colors always respected',
+      intro: 'Transcription always white, translation always grey: color now comes from the column, not per-word. Groq also posts EN and ES in parallel (lower latency, same quota).',
+      sections: [{ heading: 'What changed', bullets: ['Unmarked words inherit their column color; mid-confidence signals via opacity instead of grey.'] }],
+    },
+  },
+  {
     version: '4.232.3',
     id: 'groq-first-text-race',
     highlightElementIds: ['settings-stt-source'],
