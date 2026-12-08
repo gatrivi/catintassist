@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.230.0',
+    id: 'dead-simple-deepgram-key',
+    highlightElementIds: [],
+    es: {
+      title: 'Clave de Deepgram: pegar, probar, listo',
+      intro: 'Pegar una clave nueva ahora siempre está disponible: la app la prueba contra Deepgram antes de guardarla, rechaza texto que no es una clave, y suma botones "Quitar clave guardada" y "Usar clave del build". Una clave inválida guardada ya no puede tapar la clave de Vercel.',
+      sections: [{ heading: 'Qué cambió', bullets: ['Un solo panel de clave con "Pegar nueva clave" visible siempre; "Guardar y probar" valida la clave; "Quitar clave guardada" / "Usar clave del build"; validación estricta de formato (letras/números/_/-) que bloquea comandos pegados por error.'] }],
+    },
+    en: {
+      title: 'Deepgram key: paste, test, done',
+      intro: 'Pasting a new key is now always available: the app tests it against Deepgram before saving, rejects text that is not a key, and adds "Remove saved key" / "Use build key" buttons. A bad saved key can no longer silently shadow the Vercel key.',
+      sections: [{ heading: 'What changed', bullets: ['Always-visible "Paste new key" with Save & test; "Remove saved key" / "Use build key"; strict key-format validation (letters/numbers/_/-) that blocks accidentally pasted code; clearer build-key vs device-key status.'] }],
+    },
+  },
+  {
     version: '4.229.0',
     id: 'soundboard-door-and-calendar-meters',
     actionEvent: 'cat_open_soundboard_view',

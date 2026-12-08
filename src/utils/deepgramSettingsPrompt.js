@@ -29,10 +29,10 @@ const PROMPTS = {
       'Connect could not start — the production build has no bundled Deepgram key.',
   },
   vault_locked: {
-    title: 'Unlock your saved key',
-    body: 'Your saved Deepgram key is locked on this device. Press Unlock below. If the password is already filled in, just press Unlock; otherwise enter it first.',
+    title: 'Old saved key detected',
+    body: 'A password-protected Deepgram key is stored on this device and is not being used. In the key panel below, paste a new key or press "Remove saved key".',
     onConnect:
-      'Transcription is blocked: the saved Deepgram key is locked. The key vault is open below — press Unlock to restore transcription.',
+      'Transcription is blocked: no usable Deepgram key. Open the key panel below — paste a new key or remove the old saved one.',
   },
   remember_expired: {
     title: 'Session expired',
@@ -50,7 +50,7 @@ export const getDeepgramSettingsPrompt = (reason, trigger = 'general') => {
     if (source === 'env' && hasBundledDeepgramKey()) {
       return {
         title: 'Key already configured',
-        body: 'This build includes a server Deepgram key (.env). You should not need to paste one — try Connect again or check your network.',
+        body: 'This build includes a Deepgram build key (REACT_APP_DEEPGRAM_API_KEY on Vercel). You should not need to paste one — try Connect again or check your network.',
         tone: 'info',
       };
     }

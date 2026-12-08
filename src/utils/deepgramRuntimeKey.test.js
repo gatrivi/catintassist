@@ -2,10 +2,12 @@ import {
   getEffectiveDeepgramKey,
   getDeepgramKeySource,
   getDeepgramKeyInfo,
+  getRuntimeDeepgramKey,
   hasConflictingDeepgramKeys,
   isValidDeepgramApiKey,
   setRuntimeDeepgramKey,
   clearRememberedKey,
+  clearSavedKey,
   maskDeepgramKey,
 } from './deepgramRuntimeKey';
 
@@ -44,6 +46,28 @@ describe('getEffectiveDeepgramKey', () => {
   test('isValidDeepgramApiKey rejects placeholders', () => {
     expect(isValidDeepgramApiKey('your_deepgram_api_key_here')).toBe(false);
     expect(isValidDeepgramApiKey('short')).toBe(false);
+  });
+
+  test('rejects pasted code / whitespace / json (the subprotocol crash)', () => {
+    expect(
+      isValidDeepgramApiKey("['dg_cipher'].forEach(k=>localStorage.removeItem(k))"),
+    ).toBe(false);
+    expect(isValidDeepgramApiKey('dg_ key with spaces')).toBe(false);
+    expect(isValidDeepgramApiKey('{"a":1}')).toBe(false);
+    expect(isValidDeepgramApiKey('eb5abc-def_123')).toBe(true);
+  });
+
+  test('clearSavedKey wipes remembered, vault and legacy copies', () => {
+    setRuntimeDeepgramKey('runtime_key_1234567890');
+    localStorage.setItem('dg_cipher', 'cipher');
+    localStorage.setItem('dg_salt', 'salt');
+    localStorage.setItem('dg_iv', 'iv');
+    localStorage.setItem('DEEPGRAM_API_KEY', 'legacy_key_1234567890');
+    clearSavedKey();
+    expect(localStorage.getItem('dg_remember_key')).toBeNull();
+    expect(localStorage.getItem('dg_cipher')).toBeNull();
+    expect(localStorage.getItem('DEEPGRAM_API_KEY')).toBeNull();
+    expect(getRuntimeDeepgramKey()).toBeNull();
   });
 
   test('getDeepgramKeyInfo returns masked active key', () => {

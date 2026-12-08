@@ -29,7 +29,7 @@ describe('deepgramSettingsPrompt', () => {
   test('locked-vault prompt gives the one-step recovery', () => {
     const prompt = getDeepgramSettingsPrompt('vault_locked', 'connect');
     expect(prompt.body).toMatch(/blocked/i);
-    expect(prompt.body).toMatch(/press Unlock/i);
+    expect(prompt.body).toMatch(/paste a new key|remove saved key/i);
   });
 
   test('locked key failure opens the Deepgram recovery settings', () => {

@@ -70,7 +70,41 @@ export const isValidDeepgramApiKey = (key) => {
   if (!k) return false;
   if (k === 'your_deepgram_api_key_here') return false;
   if (k.length < 10) return false;
+  // Real Deepgram keys are base64url-ish tokens. Reject anything that looks
+  // like pasted code / whitespace / JSON — the old length-only check accepted
+  // such junk and it became an invalid WebSocket subprotocol (SyntaxError).
+  if (!/^[A-Za-z0-9_-]+$/.test(k)) return false;
   return true;
+};
+
+/** True when an encrypted vault copy exists on this device (legacy storage). */
+export const hasSavedDeepgramVault = () => {
+  try {
+    return !!localStorage.getItem('dg_cipher');
+  } catch (_) {
+    return false;
+  }
+};
+
+/**
+ * Full wipe of every saved representation of the key: remembered/session key,
+ * legacy localStorage key, and the encrypted vault copy. After this the build
+ * (Vercel) key wins. Use for "Remove saved key" / "Use build key".
+ */
+export const clearSavedKey = () => {
+  try {
+    localStorage.removeItem(REMEMBER_KEY);
+    localStorage.removeItem(REMEMBER_UNTIL);
+    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem('DEEPGRAM_API_KEY');
+    localStorage.removeItem('dg_cipher');
+    localStorage.removeItem('dg_salt');
+    localStorage.removeItem('dg_iv');
+  } catch (_) {}
+  runtimeDeepgramKey = null;
+  try {
+    window.dispatchEvent(new Event('cat_deepgram_runtime_key_changed'));
+  } catch (_) {}
 };
 
 export const isRememberExpired = () => {
