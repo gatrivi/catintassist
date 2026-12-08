@@ -2,6 +2,15 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.232.0 - Groq + AssemblyAI STT providers via local gateway
+
+- **New gateway backends (`scripts/local-whisper/server.py`):** per-connection `?provider=local|groq|assemblyai` (CLI `--provider` default). All emit the same Deepgram-shaped Results; pipeline unchanged.
+  - `groq`: Groq Whisper REST (`whisper-large-v3-turbo`, free ~8h audio/day), **finals-only** (interim re-POSTs would burn audio-seconds quota). Stdlib multipart/WAV — no new deps. Key: `GROQ_API_KEY` env on the gateway machine.
+  - `assemblyai`: true streaming bridge (`assemblyai-stt-3-7-realtime`, pcm_s16le 16kHz, single-lang steering, `Terminate` on disconnect — billed per session minute). Key: `ASSEMBLYAI_API_KEY`.
+  - `local`: faster-whisper unchanged; model now lazy-loads so groq/assemblyai-only runs skip it.
+- **Browser (`sttProvider.js`, `useDeepgram.js`, `SettingsPanel.js`):** providers `deepgram|local|groq|assemblyai`; gateway providers need no browser key and open no warm pair (`isGatewayStt()`). Deepgram path byte-identical (locked by test). Settings hints per provider; Deepgram key vault hidden for gateway providers.
+- **Tests:** `sttProvider.test.js` (+5), `scripts/local-whisper/test_gateway.py` (8 pure tests). **Watch in prod:** one call per new provider; paste gateway console if Groq/AAI misbehaves.
+
 ## v4.222.0 - Live in-call Avail button & silence chime muting (#header-avail-btn)
 
 - **Live Avail Mode Button (`DashboardHeader.js`, `index.css`):**

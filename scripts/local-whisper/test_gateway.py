@@ -1,0 +1,113 @@
+"""Pure-function tests for the STT gateway (no network, no model load).
+
+Run:  .venv\\Scripts\\python.exe test_gateway.py   (from scripts\\local-whisper)
+Exits non-zero on the first failed assert.
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server  # noqa: E402
+
+
+def test_parse_query():
+    q = server.parse_query("/v1/listen?language=multi&provider=groq")
+    assert q == {"language": "multi", "provider": "groq"}, q
+    assert server.parse_query("/v1/listen") == {}
+    assert server.parse_query("") == {}
+
+
+def test_pcm_to_wav():
+    wav = server.pcm_to_wav(b"\x00\x00" * 16000)  # 1s of silence
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+    assert len(wav) == 44 + 32000, len(wav)
+
+
+def test_build_groq_multipart():
+    body, ctype = server.build_groq_multipart(b"FAKEWAV", "es", model="whisper-large-v3-turbo")
+    assert ctype.startswith("multipart/form-data; boundary=")
+    text = body.decode("utf-8", "replace")
+    assert 'name="model"' in text and "whisper-large-v3-turbo" in text
+    assert 'name="language"' in text and "es" in text
+    assert 'filename="audio.wav"' in text and "FAKEWAV" in text
+    # auto-detect: language field omitted for multi
+    body2, _ = server.build_groq_multipart(b"X", None)
+    assert b'name="language"' not in body2
+
+
+def test_parse_groq_response():
+    r = server.parse_groq_response({
+        "text": " hola mundo ",
+        "language": "spanish",
+        "segments": [{"avg_logprob": -0.2}, {"avg_logprob": -0.4}],
+    })
+    assert r["text"] == "hola mundo", r
+    assert r["language"] == "es", r
+    assert 0.7 < r["confidence"] < 0.8, r  # exp(mean(-0.2,-0.4)) = exp(-0.3) ≈ 0.741
+    r2 = server.parse_groq_response({"text": "hi", "language": "english", "segments": []})
+    assert r2["language"] == "en" and r2["confidence"] == 0.0
+
+
+def test_groq_missing_key_raises():
+    os.environ.pop("GROQ_API_KEY", None)
+    try:
+        server.transcribe_groq(b"\x00\x00" * 8000, "en")
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError as err:
+        assert "GROQ_API_KEY" in str(err)
+
+
+def test_aai_url():
+    url = server.build_aai_url("es")
+    assert url.startswith("wss://streaming.assemblyai.com/v3/ws?")
+    assert "sample_rate=16000" in url and "pcm_s16le" in url
+    assert "language_codes" in url  # single-lang steering
+    assert "language_codes" not in server.build_aai_url(None)  # multi = native code-switch
+
+
+def test_aai_turn_to_result():
+    payload = server.aai_turn_to_result({
+        "type": "Turn",
+        "transcript": "hello world",
+        "end_of_turn": True,
+        "words": [
+            {"text": "hello", "start": 0, "end": 400, "confidence": 0.9},
+            {"text": "world", "start": 450, "end": 900, "confidence": 0.8},
+        ],
+    })
+    msg = json.loads(payload)
+    assert msg["type"] == "Results" and msg["is_final"] is True and msg["speech_final"] is True
+    alt = msg["channel"]["alternatives"][0]
+    assert alt["transcript"] == "hello world"
+    assert alt["words"][1]["word"] == "world"
+    assert alt["words"][1]["start"] == 0.45 and alt["words"][1]["end"] == 0.9  # ms -> s
+    assert abs(alt["confidence"] - 0.85) < 1e-9
+    assert msg["duration"] == 0.9
+
+    interim = json.loads(server.aai_turn_to_result({"type": "Turn", "transcript": "hel", "end_of_turn": False}))
+    assert interim["is_final"] is False  # interim turn stays a draft
+
+
+def test_transcribe_any_dispatch_local_fallback():
+    # groq without key raises before any network; local with empty pcm never loads the model.
+    os.environ.pop("GROQ_API_KEY", None)
+    try:
+        server.transcribe_any(b"\x00\x00" * 8000, "en", "groq")
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError:
+        pass
+    assert server.transcribe_any(b"", "en", "local")["text"] == ""
+
+
+if __name__ == "__main__":
+    test_parse_query()
+    test_pcm_to_wav()
+    test_build_groq_multipart()
+    test_parse_groq_response()
+    test_groq_missing_key_raises()
+    test_aai_url()
+    test_aai_turn_to_result()
+    test_transcribe_any_dispatch_local_fallback()
+    print("PASS test_gateway (8 tests)")

@@ -1,32 +1,44 @@
 """
-Local Whisper STT gateway — speaks the Deepgram `/v1/listen` WebSocket protocol
-so the existing app pipeline (caption engine, VAD, translation) works UNCHANGED.
+STT gateway — speaks the Deepgram `/v1/listen` WebSocket protocol so the
+existing app pipeline (caption engine, VAD, translation) works UNCHANGED,
+with three interchangeable backends selected per connection (?provider=)
+or by CLI default (--provider):
 
-    Browser ──ws──▶ ws://127.0.0.1:59211/v1/listen?language=multi
+    Browser ──ws──▶ ws://127.0.0.1:59211/v1/listen?language=multi&provider=groq
                     │
                     ├─ ffmpeg decodes the WebM/Opus mic stream to 16 kHz mono PCM
-                    ├─ faster-whisper transcribes on the CPU (GPU stays free for
-                    │  the Spark translation model)
+                    ├─ provider=local      → faster-whisper on this machine (no key)
+                    ├─ provider=groq       → Groq Whisper REST, finals only
+                    │                        (env GROQ_API_KEY; free ~8h audio/day)
+                    └─ provider=assemblyai → AssemblyAI streaming bridge
+                                             (env ASSEMBLYAI_API_KEY; billed per
+                                              session minute — terminated on close)
                     └─ emits Deepgram-style JSON Results (interim + final)
 
-No API key, no cloud, no per-minute cost. Everything stays on this machine.
-
-Run:  powershell -ExecutionPolicy Bypass -File scripts\\local-whisper\\run.ps1
+Run (local):      powershell -ExecutionPolicy Bypass -File scripts\\local-whisper\\run.ps1
+Run (groq):       $env:GROQ_API_KEY="..."; ...\\run.ps1 --provider groq
+Run (assemblyai): $env:ASSEMBLYAI_API_KEY="..."; ...\\run.ps1 --provider assemblyai
 Stop: Ctrl+C
 """
 
 import argparse
 import asyncio
+import io
 import json
 import math
-import sys
-import time
+import os
+import threading
+import urllib.error
+import urllib.request
+import uuid
+import wave
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
 
 try:
     import numpy as np
 except Exception:  # pragma: no cover - numpy ships with faster-whisper
-    print("[whisper] numpy is required. Run the run.ps1 script to install deps.")
+    print("[gateway] numpy is required. Run the run.ps1 script to install deps.")
     raise
 
 from faster_whisper import WhisperModel
@@ -43,9 +55,14 @@ SILENCE_RMS = 260        # int16 RMS below this on the tail = end of utterance
 TICK_SEC = 0.4           # how often the transcription loop looks at the buffer
 TAIL_SEC = 0.4           # how much recent audio the silence test looks at
 
-MODEL = None          # WhisperModel, loaded once in main
-MODEL_LOCK = None     # asyncio.Lock, created inside the running loop
-EXECUTOR = ThreadPoolExecutor(max_workers=1)    # one CPU transcribe at a time
+PROVIDERS = ("local", "groq", "assemblyai")
+DEFAULT_PROVIDER = "local"  # CLI --provider; per-connection ?provider= wins
+
+MODEL = None                # WhisperModel, loaded eagerly (local) or lazily
+MODEL_ARGS = ("large-v3-turbo", "cpu", "int8")
+MODEL_LOCK = None           # asyncio.Lock, created inside the running loop
+MODEL_LOAD_LOCK = threading.Lock()
+EXECUTOR = ThreadPoolExecutor(max_workers=1)    # one transcribe at a time
 
 
 def load_model(size, device, compute):
@@ -60,6 +77,16 @@ def load_model(size, device, compute):
             print("[whisper] loaded model 'small'")
             return m, "small"
         raise
+
+
+def ensure_local_model():
+    """Local Whisper model on first use (groq/assemblyai-only runs never load it)."""
+    global MODEL
+    if MODEL is None:
+        with MODEL_LOAD_LOCK:
+            if MODEL is None:
+                MODEL, _ = load_model(*MODEL_ARGS)
+    return MODEL
 
 
 def tail_rms(buf: bytearray) -> float:
@@ -77,12 +104,18 @@ def tail_rms(buf: bytearray) -> float:
     return float(np.sqrt(np.mean(arr * arr)))
 
 
-def transcribe(pcm: bytes, lang):
+def _conf_from_logprobs(logprobs):
+    if not logprobs:
+        return 0.0
+    return max(0.0, min(1.0, math.exp(sum(logprobs) / len(logprobs))))
+
+
+def transcribe_local(pcm: bytes, lang):
     """pcm: int16 mono 16 kHz bytes. Returns {text, confidence, language}."""
     audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
     if audio.size == 0:
         return {"text": "", "confidence": 0.0, "language": None}
-    segments, info = MODEL.transcribe(
+    segments, info = ensure_local_model().transcribe(
         audio,
         language=lang,                 # None = auto-detect (multi socket)
         beam_size=1,                   # CPU: greedy is fastest
@@ -98,20 +131,154 @@ def transcribe(pcm: bytes, lang):
             parts.append(t)
             if seg.avg_logprob is not None:
                 logprobs.append(seg.avg_logprob)
-    text = " ".join(parts).strip()
-    conf = 0.0
-    if logprobs:
-        conf = max(0.0, min(1.0, math.exp(sum(logprobs) / len(logprobs))))
-    return {"text": text, "confidence": conf, "language": getattr(info, "language", None)}
+    return {
+        "text": " ".join(parts).strip(),
+        "confidence": _conf_from_logprobs(logprobs),
+        "language": getattr(info, "language", None),
+    }
 
 
-async def run_transcribe(pcm: bytes, lang):
+# --- Groq backend (chunked REST; finals only — see ticker) ------------------
+GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+GROQ_LANG_NAMES = {"english": "en", "spanish": "es"}  # verbose_json echoes names
+
+
+def pcm_to_wav(pcm: bytes) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(BYTES_PER_SAMPLE)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(pcm)
+    return out.getvalue()
+
+
+def build_groq_multipart(wav_bytes: bytes, lang, model=None):
+    """Hand-built multipart body (stdlib only — no requests dep)."""
+    model = model or os.environ.get("GROQ_MODEL", "whisper-large-v3-turbo")
+    boundary = "----catint" + uuid.uuid4().hex
+    parts = []
+
+    def field(name, value):
+        parts.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        )
+
+    field("model", model)
+    field("response_format", "verbose_json")
+    field("timestamp_granularities[]", "segment")
+    if lang in ("en", "es"):
+        field("language", lang)
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+        f'filename="audio.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
+        + wav_bytes
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def parse_groq_response(data):
+    """Groq verbose_json → the {text, confidence, language} shape the ticker uses."""
+    text = (data.get("text") or "").strip()
+    raw_lang = data.get("language")
+    language = GROQ_LANG_NAMES.get(str(raw_lang).lower(), raw_lang) if raw_lang else None
+    logprobs = [
+        seg.get("avg_logprob")
+        for seg in (data.get("segments") or [])
+        if seg.get("avg_logprob") is not None
+    ]
+    return {"text": text, "confidence": _conf_from_logprobs(logprobs), "language": language}
+
+
+def transcribe_groq(pcm: bytes, lang):
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise RuntimeError("GROQ_API_KEY env var is not set on the gateway machine")
+    body, ctype = build_groq_multipart(pcm_to_wav(pcm), lang)
+    req = urllib.request.Request(
+        GROQ_URL,
+        data=body,
+        method="POST",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": ctype},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"Groq HTTP {err.code}: {detail}") from err
+    return parse_groq_response(data)
+
+
+def transcribe_any(pcm: bytes, lang, provider):
+    if provider == "groq":
+        return transcribe_groq(pcm, lang)
+    return transcribe_local(pcm, lang)
+
+
+async def run_transcribe(pcm: bytes, lang, provider="local"):
     loop = asyncio.get_running_loop()
     async with MODEL_LOCK:
-        return await loop.run_in_executor(EXECUTOR, transcribe, pcm, lang)
+        return await loop.run_in_executor(EXECUTOR, transcribe_any, pcm, lang, provider)
 
 
-def make_result(text, confidence, language, is_final, speech_final, start, duration):
+# --- AssemblyAI streaming bridge -------------------------------------------
+AAI_URL = "wss://streaming.assemblyai.com/v3/ws"
+
+
+def build_aai_url(lang) -> str:
+    params = {
+        "speech_model": os.environ.get("ASSEMBLYAI_MODEL", "assemblyai-stt-3-7-realtime"),
+        "sample_rate": "16000",
+        "encoding": "pcm_s16le",
+    }
+    if lang in ("en", "es"):  # single-language steering; multi = native code-switch
+        params["language_codes"] = json.dumps([lang])
+    return AAI_URL + "?" + urlencode(params)
+
+
+async def aai_connect(lang):
+    import websockets
+    key = os.environ["ASSEMBLYAI_API_KEY"]
+    url = build_aai_url(lang)
+    try:
+        return await websockets.connect(url, additional_headers={"Authorization": key})
+    except TypeError:  # websockets <14 spells it extra_headers
+        return await websockets.connect(url, extra_headers={"Authorization": key})
+
+
+def aai_turn_to_result(msg, make_result_fn=None):
+    """AssemblyAI Turn message → Deepgram-shaped Results JSON string.
+
+    Word timings arrive in milliseconds; the app expects seconds.
+    """
+    make_result_fn = make_result_fn or make_result
+    words = []
+    for w in msg.get("words") or []:
+        words.append({
+            "word": w.get("text", ""),
+            "start": (w.get("start") or 0) / 1000,
+            "end": (w.get("end") or 0) / 1000,
+            "confidence": w.get("confidence") or 0,
+        })
+    confs = [w["confidence"] for w in words if w["confidence"]]
+    conf = sum(confs) / len(confs) if confs else 0.0
+    start = words[0]["start"] if words else 0
+    duration = (words[-1]["end"] - start) if words else 0
+    lang = msg.get("language") or msg.get("language_code")
+    eot = bool(msg.get("end_of_turn"))
+    return make_result_fn(
+        msg.get("transcript") or "", conf, lang,
+        is_final=eot, speech_final=eot, start=start, duration=duration, words=words,
+    )
+
+
+# --- protocol helpers --------------------------------------------------------
+
+
+def make_result(text, confidence, language, is_final, speech_final, start, duration, words=()):
     """Deepgram Results shape the app already parses."""
     return json.dumps({
         "type": "Results",
@@ -119,7 +286,7 @@ def make_result(text, confidence, language, is_final, speech_final, start, durat
             "alternatives": [{
                 "transcript": text,
                 "confidence": round(float(confidence), 4),
-                "words": [],
+                "words": list(words),
                 "languages": [language] if language else [],
             }],
             "detected_language": language,
@@ -131,20 +298,52 @@ def make_result(text, confidence, language, is_final, speech_final, start, durat
     })
 
 
+def parse_query(path):
+    """'?language=multi&provider=groq' → {'language': 'multi', 'provider': 'groq'}."""
+    out = {}
+    if "?" in (path or ""):
+        for pair in path.split("?", 1)[1].split("&"):
+            if "=" in pair:
+                k, v = pair.split("=", 1)
+                out[k.strip().lower()] = v.strip()
+    return out
+
+
+async def send_error(websocket, message):
+    print(f"[gateway] {message}")
+    try:
+        await websocket.send(json.dumps({"type": "Error", "error": {"message": message}}))
+    except Exception:
+        pass
+
+
 async def handle(websocket, path_arg=None):
-    # --- which language did the app ask for? --------------------------------
+    # --- which language + provider did the app ask for? -----------------------
     path = (path_arg
             or getattr(getattr(websocket, "request", None), "path", None)
             or getattr(websocket, "path", "") or "")
-    lang_param = "multi"
-    if "language=" in (path or ""):
-        try:
-            lang_param = path.split("language=", 1)[1].split("&", 1)[0]
-        except Exception:
-            pass
-    lang_param = (lang_param or "multi").lower()
+    q = parse_query(path)
+    lang_param = (q.get("language") or "multi").lower()
+    provider = (q.get("provider") or DEFAULT_PROVIDER or "local").lower()
+    if provider not in PROVIDERS:
+        provider = "local"
     whisper_lang = lang_param if lang_param in ("en", "es") else None  # multi/auto -> detect
-    print(f"[conn] open path={path} whisper_language={whisper_lang or 'auto'}")
+    print(f"[conn] open path={path} provider={provider} language={whisper_lang or 'auto'}")
+
+    if provider == "groq" and not os.environ.get("GROQ_API_KEY"):
+        await send_error(websocket, "Groq gateway: GROQ_API_KEY env var is not set on the gateway machine.")
+        return
+    if provider == "assemblyai" and not os.environ.get("ASSEMBLYAI_API_KEY"):
+        await send_error(websocket, "AssemblyAI gateway: ASSEMBLYAI_API_KEY env var is not set on the gateway machine.")
+        return
+
+    aai_ws = None
+    if provider == "assemblyai":
+        try:
+            aai_ws = await aai_connect(whisper_lang)
+        except Exception as err:
+            await send_error(websocket, f"AssemblyAI connect failed: {err}")
+            return
 
     # --- decode the live WebM/Opus stream with ffmpeg -----------------------
     proc = await asyncio.create_subprocess_exec(
@@ -177,6 +376,18 @@ async def handle(websocket, path_arg=None):
                     except Exception:
                         continue
                     if str(data.get("type", "")).lower() == "closestream":
+                        # Flush whatever is still buffered as one final so the
+                        # last words before STOP are not lost.
+                        if len(buf) >= int(MIN_FINAL_SEC * BYTES_PER_SEC):
+                            try:
+                                res = await run_transcribe(bytes(buf), whisper_lang)
+                                if res["text"]:
+                                    await websocket.send(make_result(
+                                        res["text"], res["confidence"], res["language"],
+                                        True, True, audio_seconds, len(buf) / BYTES_PER_SEC,
+                                    ))
+                            except Exception as err:
+                                print(f"[whisper] close flush error: {err}")
                         break
         except Exception:
             pass
@@ -193,8 +404,32 @@ async def handle(websocket, path_arg=None):
                 if not chunk:
                     break
                 buf.extend(chunk)
+                if aai_ws is not None:  # assemblyai: forward PCM straight upstream
+                    try:
+                        await aai_ws.send(chunk)
+                    except Exception:
+                        break
         except Exception:
             pass
+
+    async def aai_recv():
+        if aai_ws is None:
+            return
+        try:
+            async for raw in aai_ws:
+                try:
+                    msg = json.loads(raw)
+                except Exception:
+                    continue
+                if msg.get("type") == "Turn" and (msg.get("transcript") or "").strip():
+                    try:
+                        await websocket.send(aai_turn_to_result(msg))
+                    except Exception:
+                        return
+                elif msg.get("type") == "Termination":
+                    break
+        except Exception as err:
+            print(f"[assemblyai] recv ended: {err}")
 
     async def ticker():
         nonlocal audio_seconds, last_interim_len
@@ -202,21 +437,25 @@ async def handle(websocket, path_arg=None):
             await websocket.send(json.dumps({"type": "Metadata"}))  # "pipe is open"
         except Exception:
             return
+        if provider == "assemblyai":
+            return  # results arrive via aai_recv, not the buffer ticker
         while not closed.is_set():
             await asyncio.sleep(TICK_SEC)
             if len(buf) < int(MIN_FINAL_SEC * BYTES_PER_SEC):
                 continue
             silence = tail_rms(buf) < SILENCE_RMS
             buf_secs = len(buf) / BYTES_PER_SEC
+            # groq: finals ONLY. An interim re-POSTs the growing buffer, which
+            # burns the free-tier audio-seconds quota several times over.
             grew = (len(buf) - last_interim_len) >= int(INTERIM_STEP_SEC * BYTES_PER_SEC)
             should_final = (silence and buf_secs >= MIN_FINAL_SEC) or buf_secs >= MAX_BUFFER_SEC
-            if not (should_final or grew):
+            if not (should_final or (grew and provider != "groq")):
                 continue
             snapshot = bytes(buf)
             try:
-                res = await run_transcribe(snapshot, whisper_lang)
+                res = await run_transcribe(snapshot, whisper_lang, provider)
             except Exception as err:
-                print(f"[whisper] transcribe error: {err}")
+                print(f"[{provider}] transcribe error: {err}")
                 continue
             if res["text"]:
                 dur = len(snapshot) / BYTES_PER_SEC
@@ -238,11 +477,25 @@ async def handle(websocket, path_arg=None):
         print("[conn] close")
 
     tasks = [asyncio.create_task(feed()), asyncio.create_task(drain_pcm())]
+    if aai_ws is not None:
+        tasks.append(asyncio.create_task(aai_recv()))
     tick = asyncio.create_task(ticker())
     try:
         await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
         closed.set()
+        if aai_ws is not None:
+            # Terminate finalizes the open turn; give the last Turn ~1s to land.
+            # AssemblyAI bills by session duration, so never linger.
+            try:
+                await aai_ws.send(json.dumps({"type": "Terminate"}))
+            except Exception:
+                pass
+            await asyncio.sleep(1.2)
+            try:
+                await aai_ws.close()
+            except Exception:
+                pass
         tick.cancel()
         for t in tasks:
             t.cancel()
@@ -252,12 +505,16 @@ async def handle(websocket, path_arg=None):
             pass
 
 
-async def main_async(host, port, model_size, device, compute):
-    global MODEL, MODEL_LOCK
-    MODEL, used = load_model(model_size, device, compute)
+async def main_async(host, port, model_size, device, compute, default_provider):
+    global MODEL, MODEL_LOCK, MODEL_ARGS, DEFAULT_PROVIDER
+    DEFAULT_PROVIDER = default_provider
+    MODEL_ARGS = (model_size, device, compute)
     MODEL_LOCK = asyncio.Lock()
+    used = model_size
+    if default_provider == "local":
+        MODEL, used = load_model(model_size, device, compute)
     import websockets
-    print(f"[whisper] ready  ws://{host}:{port}/v1/listen  (model={used})")
+    print(f"[gateway] ready  ws://{host}:{port}/v1/listen  (default_provider={default_provider}, whisper={used})")
     async with websockets.serve(handle, host, port, max_size=16 * 1024 * 1024):
         await asyncio.Future()  # run forever
 
@@ -269,11 +526,13 @@ def main():
     ap.add_argument("--model", default="large-v3-turbo")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--compute-type", default="int8")
+    ap.add_argument("--provider", choices=PROVIDERS, default="local",
+                    help="default backend when the browser sends no ?provider=")
     args = ap.parse_args()
     try:
-        asyncio.run(main_async(args.host, args.port, args.model, args.device, args.compute_type))
+        asyncio.run(main_async(args.host, args.port, args.model, args.device, args.compute_type, args.provider))
     except KeyboardInterrupt:
-        print("\n[whisper] stopped")
+        print("\n[gateway] stopped")
 
 
 if __name__ == "__main__":

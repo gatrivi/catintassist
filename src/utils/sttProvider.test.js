@@ -2,6 +2,7 @@ import {
   readSttProvider,
   saveSttProvider,
   isLocalStt,
+  isGatewayStt,
   providerNeedsKey,
   resolveProviderSocketConfig,
   saveLocalSttUrl,
@@ -44,6 +45,33 @@ describe('sttProvider', () => {
     const cfg = resolveProviderSocketConfig('en');
     expect(cfg.provider).toBe('deepgram');
     expect(Array.isArray(cfg.protocols)).toBe(true);
+    expect(cfg.protocols[0]).toBe('token');
+  });
+
+  // v4.232.0: groq + assemblyai ride the same gateway (key stays server-side).
+  test.each(['groq', 'assemblyai'])('%s is a gateway provider (no browser key)', (p) => {
+    saveSttProvider(p);
+    expect(readSttProvider()).toBe(p);
+    expect(isLocalStt()).toBe(false);
+    expect(isGatewayStt()).toBe(true);
+    expect(providerNeedsKey()).toBe(false);
+    const cfg = resolveProviderSocketConfig('multi');
+    expect(cfg.provider).toBe(p);
+    expect(cfg.url).toContain('provider=' + p);
+    expect(cfg.url).toContain('language=multi');
+    expect(cfg.protocols).toBeUndefined();
+  });
+
+  test('an unknown provider falls back to deepgram', () => {
+    expect(saveSttProvider('bogus')).toBe('deepgram');
+    expect(readSttProvider()).toBe('deepgram');
+    expect(isGatewayStt()).toBe(false);
+  });
+
+  test('deepgram socket config is unchanged (api.deepgram.com + token)', () => {
+    saveSttProvider('deepgram');
+    const cfg = resolveProviderSocketConfig('en');
+    expect(cfg.url).toContain('wss://api.deepgram.com/v1/listen?');
     expect(cfg.protocols[0]).toBe('token');
   });
 

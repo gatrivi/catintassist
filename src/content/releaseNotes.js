@@ -25,6 +25,35 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.232.0',
+    id: 'groq-assemblyai-stt',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Nuevas fuentes STT gratis: Groq y AssemblyAI',
+      intro: 'Además de Deepgram y Whisper local, el gateway local ahora puede transcribir con Groq (Whisper, tier gratis ~8h de audio/día) o AssemblyAI streaming (crédito $50 ≈ 333h). La clave queda en tu máquina, nunca en el navegador.',
+      sections: [{
+        heading: 'Cómo',
+        bullets: [
+          'Groq: $env:GROQ_API_KEY="..." luego scripts\\local-whisper\\run.ps1 --provider groq (texto al pausar, sin borradores).',
+          'AssemblyAI: $env:ASSEMBLYAI_API_KEY="..." luego run.ps1 --provider assemblyai (streaming real; se corta al STOP).',
+          'Settings → Deepgram → STT source → Groq Whisper / AssemblyAI → CONNECT. Usa un solo socket EN+ES.',
+        ],
+      }],
+    },
+    en: {
+      title: 'New free STT sources: Groq & AssemblyAI',
+      intro: 'Besides Deepgram and local Whisper, the local gateway can now transcribe via Groq (Whisper, free tier ~8h audio/day) or AssemblyAI streaming ($50 credit ≈ 333h). Keys stay on your machine, never in the browser.',
+      sections: [{
+        heading: 'How',
+        bullets: [
+          'Groq: $env:GROQ_API_KEY="..." then scripts\\local-whisper\\run.ps1 --provider groq (text at pause, no drafts).',
+          'AssemblyAI: $env:ASSEMBLYAI_API_KEY="..." then run.ps1 --provider assemblyai (true streaming; ends at STOP).',
+          'Settings → Deepgram → STT source → Groq Whisper / AssemblyAI → CONNECT. Use one-socket EN+ES.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.231.0',
     id: 'local-whisper-stt',
     highlightElementIds: [],

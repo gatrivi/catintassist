@@ -179,3 +179,4 @@
 | 2026-12-08T16:41:05.454Z | 31b6743 | v4.230.0 dead-simple Deepgram key |
 | 2026-12-08T17:03:42.198Z | 193281e | v4.230.1 deepgram key probe on auth fail |
 | 2026-12-08T17:09:59.300Z | b799f2a | v4.230.2 key probe uses listen endpoint (CORS fix) |
+| 2026-12-08T17:45:14.652Z | dfc8992 | v4.231.0 local Whisper STT + provider switch |

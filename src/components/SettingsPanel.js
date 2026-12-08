@@ -475,10 +475,10 @@ const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.
                 {deepgramPrompt.body}
               </div>
             )}
-            <div style={{ marginBottom: 12 }}>
+            <div id="settings-stt-source" style={{ marginBottom: 12 }}>
               <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>STT source</div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                {[{ id: 'deepgram', label: 'Deepgram (cloud)' }, { id: 'local', label: 'Local Whisper (no key)' }].map((opt) => (
+                {[{ id: 'deepgram', label: 'Deepgram (cloud)' }, { id: 'local', label: 'Local Whisper (no key)' }, { id: 'groq', label: 'Groq Whisper (free tier)' }, { id: 'assemblyai', label: 'AssemblyAI (streaming)' }].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
@@ -498,8 +498,23 @@ const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.
                   Runs on CPU — use the one-socket EN+ES mode below for best speed.
                 </p>
               )}
+              {sttProvider === 'groq' && (
+                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', lineHeight: 1.5 }}>
+                  Groq: set <code>$env:GROQ_API_KEY</code> (free at console.groq.com), run{' '}
+                  <code>scripts\local-whisper\run.ps1 --provider groq</code>, then CONNECT. Finals-only
+                  (text at pause), free ~8h audio/day. One-socket EN+ES mode halves quota use.
+                </p>
+              )}
+              {sttProvider === 'assemblyai' && (
+                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', lineHeight: 1.5 }}>
+                  AssemblyAI: set <code>$env:ASSEMBLYAI_API_KEY</code> ($50 signup credit ≈ 333 streaming
+                  hours), run <code>scripts\local-whisper\run.ps1 --provider assemblyai</code>, then
+                  CONNECT. True streaming; billed per session minute — STOP ends the session.
+                  One-socket EN+ES mode strongly recommended.
+                </p>
+              )}
             </div>
-            <DeepgramKeyVault embedded />
+            {sttProvider === 'deepgram' && <DeepgramKeyVault embedded />}
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>STT latency mode</div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
