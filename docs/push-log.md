@@ -177,3 +177,4 @@
 | 2026-12-01T18:09:50.906Z | 92b90a6 | v4.228.0: 1-tap collapsed quick greetings, Alt+1..8 hotkeys, and decluttered strip |
 | 2026-12-04T20:14:17.646Z | 7ffe857 | v4.229.0: Soundboard header button + modal CTA, 50m calendar meters, dev Spark gateway |
 | 2026-12-08T16:41:05.454Z | 31b6743 | v4.230.0 dead-simple Deepgram key |
+| 2026-12-08T17:03:42.198Z | 193281e | v4.230.1 deepgram key probe on auth fail |
