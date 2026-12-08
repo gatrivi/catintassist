@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.230.1',
+    id: 'deepgram-key-probe',
+    highlightElementIds: [],
+    es: {
+      title: 'Diagnóstico de clave Deepgram',
+      intro: 'Cuando CONNECT falla por autenticación, la app ahora prueba la clave y te dice si está válida (200), rechazada (401) o sin permisos (403), en vez de un error genérico.',
+      sections: [{ heading: 'Qué cambió', bullets: ['La barra de error muestra el veredicto real de la clave (200/401/403) tras un fallo de handshake.'] }],
+    },
+    en: {
+      title: 'Deepgram key diagnosis',
+      intro: 'When CONNECT fails on auth, the app now probes the key and tells you if it is valid (200), rejected (401), or missing scopes (403), instead of a generic error.',
+      sections: [{ heading: 'What changed', bullets: ['The error banner shows the key’s real verdict (200/401/403) after a handshake failure.'] }],
+    },
+  },
+  {
     version: '4.230.0',
     id: 'dead-simple-deepgram-key',
     highlightElementIds: [],

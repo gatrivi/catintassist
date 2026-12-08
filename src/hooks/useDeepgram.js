@@ -6,6 +6,7 @@ import {
   getDeepgramKeyInfo,
 } from "../utils/deepgramRuntimeKey";
 import { notifyDeepgramKeyNeeded } from "../utils/deepgramSettingsPrompt";
+import { testDeepgramKey } from "../utils/deepgramKeyTest";
 import {
   classifyDeepgramClose,
   buildFailureMessage,
@@ -977,6 +978,35 @@ export const useDeepgram = () => {
         ...extra,
       });
       if (cat === FAILURE.AUTH || isLikelyApiKeyRejected(message)) setApiKeyRejected(true);
+
+      // v4.230.1: a 1006 handshake failure is ambiguous — bad key OR blocked
+      // network. Probe the key with a free REST call so the banner says which.
+      //   200 → key fine, WebSocket was blocked (VPN/firewall) or transient
+      //   401 → Deepgram rejected the key → regenerate it
+      //   403 → key exists but lacks scopes
+      //   else → couldn't reach Deepgram (network/CORS)
+      if (cat === FAILURE.AUTH) {
+        const probeKey = getEffectiveDeepgramKey();
+        if (probeKey) {
+          testDeepgramKey(probeKey)
+            .then((r) => {
+              if (connectFlagsRef.current.phase !== "error") return; // newer attempt owns UI
+              const masked = keyInfo.masked;
+              const verdict =
+                r.status === 200
+                  ? `✅ Key ${masked} is VALID (200) — the WebSocket handshake was blocked (VPN/firewall) or transient. Retry CONNECT.`
+                  : r.status === 401
+                    ? `❌ Deepgram REJECTED key ${masked} (401). Regenerate it (copy the secret + keep scopes) and paste in Settings → Deepgram.`
+                    : r.status === 403
+                      ? `⚠️ Key ${masked} lacks permission (403). Regenerate it with full scopes.`
+                      : `⚠️ Could not verify key ${masked} (network/CORS). Check VPN/firewall to api.deepgram.com.`;
+              setConnectionMessage(`${message} — ${verdict}`);
+              catWarn("[Deepgram:key-probe]", verdict);
+              critLog("info", "key probe", { status: r.status, ok: r.ok });
+            })
+            .catch(() => {});
+        }
+      }
     },
     [clearWatchdog, clearKeepalive, isLikelyApiKeyRejected, critLog, setSttLive, closeSocket],
   );

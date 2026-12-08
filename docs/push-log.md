@@ -176,3 +176,4 @@
 | 2026-12-01T16:29:52.917Z | abd3bab | v4.227.0: protect LEP names and live interims from vanishing |
 | 2026-12-01T18:09:50.906Z | 92b90a6 | v4.228.0: 1-tap collapsed quick greetings, Alt+1..8 hotkeys, and decluttered strip |
 | 2026-12-04T20:14:17.646Z | 7ffe857 | v4.229.0: Soundboard header button + modal CTA, 50m calendar meters, dev Spark gateway |
+| 2026-12-08T16:41:05.454Z | 31b6743 | v4.230.0 dead-simple Deepgram key |
