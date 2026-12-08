@@ -192,10 +192,18 @@ def parse_groq_response(data):
     return {"text": text, "confidence": _conf_from_logprobs(logprobs), "language": language}
 
 
-def transcribe_groq(pcm: bytes, lang):
-    key = os.environ.get("GROQ_API_KEY")
+def resolve_provider_key(query_key, env_name):
+    """Key precedence: Settings-pasted (?key=, v4.232.1) → gateway env var."""
+    clean = (query_key or "").strip()
+    if clean:
+        return clean
+    return (os.environ.get(env_name) or "").strip() or None
+
+
+def transcribe_groq(pcm: bytes, lang, key=None):
+    key = (key or "").strip() or resolve_provider_key(None, "GROQ_API_KEY")
     if not key:
-        raise RuntimeError("GROQ_API_KEY env var is not set on the gateway machine")
+        raise RuntimeError("Groq gateway: no key — paste it in app Settings or set GROQ_API_KEY")
     body, ctype = build_groq_multipart(pcm_to_wav(pcm), lang)
     req = urllib.request.Request(
         GROQ_URL,
@@ -212,16 +220,16 @@ def transcribe_groq(pcm: bytes, lang):
     return parse_groq_response(data)
 
 
-def transcribe_any(pcm: bytes, lang, provider):
+def transcribe_any(pcm: bytes, lang, provider, key=None):
     if provider == "groq":
-        return transcribe_groq(pcm, lang)
+        return transcribe_groq(pcm, lang, key)
     return transcribe_local(pcm, lang)
 
 
-async def run_transcribe(pcm: bytes, lang, provider="local"):
+async def run_transcribe(pcm: bytes, lang, provider="local", key=None):
     loop = asyncio.get_running_loop()
     async with MODEL_LOCK:
-        return await loop.run_in_executor(EXECUTOR, transcribe_any, pcm, lang, provider)
+        return await loop.run_in_executor(EXECUTOR, transcribe_any, pcm, lang, provider, key)
 
 
 # --- AssemblyAI streaming bridge -------------------------------------------
@@ -239,9 +247,11 @@ def build_aai_url(lang) -> str:
     return AAI_URL + "?" + urlencode(params)
 
 
-async def aai_connect(lang):
+async def aai_connect(lang, key=None):
     import websockets
-    key = os.environ["ASSEMBLYAI_API_KEY"]
+    key = (key or "").strip() or resolve_provider_key(None, "ASSEMBLYAI_API_KEY")
+    if not key:
+        raise RuntimeError("AssemblyAI gateway: no key — paste it in app Settings or set ASSEMBLYAI_API_KEY")
     url = build_aai_url(lang)
     try:
         return await websockets.connect(url, additional_headers={"Authorization": key})
@@ -328,19 +338,23 @@ async def handle(websocket, path_arg=None):
     if provider not in PROVIDERS:
         provider = "local"
     whisper_lang = lang_param if lang_param in ("en", "es") else None  # multi/auto -> detect
-    print(f"[conn] open path={path} provider={provider} language={whisper_lang or 'auto'}")
+    # v4.232.1: key may arrive from Settings (?key=). Never log the raw path —
+    # it can carry the key. Log provider/language/presence only.
+    env_name = {"groq": "GROQ_API_KEY", "assemblyai": "ASSEMBLYAI_API_KEY"}.get(provider, "")
+    conn_key = resolve_provider_key(q.get("key"), env_name) if env_name else None
+    print(f"[conn] open provider={provider} language={whisper_lang or 'auto'} key={'yes' if conn_key else 'no'}")
 
-    if provider == "groq" and not os.environ.get("GROQ_API_KEY"):
-        await send_error(websocket, "Groq gateway: GROQ_API_KEY env var is not set on the gateway machine.")
+    if provider == "groq" and not conn_key:
+        await send_error(websocket, "Groq gateway: no key — paste it in app Settings (STT source) or set GROQ_API_KEY on the gateway.")
         return
-    if provider == "assemblyai" and not os.environ.get("ASSEMBLYAI_API_KEY"):
-        await send_error(websocket, "AssemblyAI gateway: ASSEMBLYAI_API_KEY env var is not set on the gateway machine.")
+    if provider == "assemblyai" and not conn_key:
+        await send_error(websocket, "AssemblyAI gateway: no key — paste it in app Settings (STT source) or set ASSEMBLYAI_API_KEY on the gateway.")
         return
 
     aai_ws = None
     if provider == "assemblyai":
         try:
-            aai_ws = await aai_connect(whisper_lang)
+            aai_ws = await aai_connect(whisper_lang, conn_key)
         except Exception as err:
             await send_error(websocket, f"AssemblyAI connect failed: {err}")
             return
@@ -453,7 +467,7 @@ async def handle(websocket, path_arg=None):
                 continue
             snapshot = bytes(buf)
             try:
-                res = await run_transcribe(snapshot, whisper_lang, provider)
+                res = await run_transcribe(snapshot, whisper_lang, provider, conn_key)
             except Exception as err:
                 print(f"[{provider}] transcribe error: {err}")
                 continue

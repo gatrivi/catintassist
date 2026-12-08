@@ -7,8 +7,9 @@
 // The three gateway providers speak the SAME Deepgram-shaped /v1/listen
 // protocol from scripts/local-whisper/server.py, so the app pipeline
 // (caption engine, VAD, translation) is identical either way — this file only
-// decides which URL/protocol a socket is built with. Gateway API keys stay on
-// the gateway machine (env vars), never in the browser bundle.
+// decides which URL/protocol a socket is built with. A pasted gateway key
+// (v4.232.1) lives in this device's localStorage and is only ever sent to the
+// localhost gateway — never bundled, never sent to Groq/AssemblyAI directly.
 import { buildListenUrl, loadSttLatencyMode } from './deepgramListenConfig';
 import { getEffectiveDeepgramKey } from './deepgramRuntimeKey';
 
@@ -16,6 +17,38 @@ export const STT_PROVIDER_KEY = 'catint_stt_provider_v1';   // 'deepgram' | 'loc
 export const STT_LOCAL_URL_KEY = 'catint_local_stt_url_v1';  // ws://127.0.0.1:59211/v1/listen
 export const DEFAULT_LOCAL_STT_URL = 'ws://127.0.0.1:59211/v1/listen';
 export const STT_PROVIDERS = ['deepgram', 'local', 'groq', 'assemblyai'];
+// v4.232.1: gateway-provider keys pasted in Settings. Stored on this device
+// only and sent to the LOCAL gateway (?key=) at CONNECT — the gateway holds
+// no key of its own. (Env vars on the gateway machine still work as fallback.)
+export const STT_GATEWAY_KEY_KEYS = {
+  groq: 'catint_groq_api_key_v1',
+  assemblyai: 'catint_assemblyai_api_key_v1',
+};
+
+export const readGatewayApiKey = (provider) => {
+  const storageKey = STT_GATEWAY_KEY_KEYS[provider];
+  if (!storageKey) return null;
+  try {
+    const v = localStorage.getItem(storageKey);
+    return v && v.trim() ? v.trim() : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Empty key removes the saved one. Returns the stored key or null. */
+export const saveGatewayApiKey = (provider, key) => {
+  const storageKey = STT_GATEWAY_KEY_KEYS[provider];
+  if (!storageKey) return null;
+  const clean = String(key || '').trim();
+  try {
+    if (clean) localStorage.setItem(storageKey, clean);
+    else localStorage.removeItem(storageKey);
+  } catch {
+    /* private mode: key lasts for this session only via the draft input */
+  }
+  return clean || null;
+};
 
 const read = (k) => {
   try {
@@ -80,6 +113,8 @@ export const resolveProviderSocketConfig = (lang, mode = loadSttLatencyMode(), b
       const u = new URL(base);
       u.searchParams.set('language', lang || 'multi');
       u.searchParams.set('provider', provider);
+      const gatewayKey = readGatewayApiKey(provider); // v4.232.1: Settings-pasted key
+      if (gatewayKey) u.searchParams.set('key', gatewayKey);
       url = u.toString();
     } catch {
       /* keep base */

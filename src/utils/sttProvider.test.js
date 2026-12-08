@@ -3,6 +3,8 @@ import {
   saveSttProvider,
   isLocalStt,
   isGatewayStt,
+  readGatewayApiKey,
+  saveGatewayApiKey,
   providerNeedsKey,
   resolveProviderSocketConfig,
   saveLocalSttUrl,
@@ -73,6 +75,23 @@ describe('sttProvider', () => {
     const cfg = resolveProviderSocketConfig('en');
     expect(cfg.url).toContain('wss://api.deepgram.com/v1/listen?');
     expect(cfg.protocols[0]).toBe('token');
+  });
+
+  // v4.232.1: key pasted in Settings is sent to the local gateway as ?key=.
+  test('saved gateway key travels in the socket url; empty save removes it', () => {
+    saveSttProvider('groq');
+    expect(saveGatewayApiKey('groq', '  gsk_test123  ')).toBe('gsk_test123');
+    expect(readGatewayApiKey('groq')).toBe('gsk_test123');
+    expect(resolveProviderSocketConfig('multi').url).toContain('key=gsk_test123');
+    expect(saveGatewayApiKey('groq', '')).toBeNull();
+    expect(readGatewayApiKey('groq')).toBeNull();
+    expect(resolveProviderSocketConfig('multi').url).not.toContain('key=');
+  });
+
+  test('local provider never carries a gateway key', () => {
+    expect(saveGatewayApiKey('local', 'whatever')).toBeNull();
+    saveSttProvider('local');
+    expect(resolveProviderSocketConfig('multi').url).not.toContain('key=');
   });
 
   test('a non-ws local url is rejected and falls back to default', () => {

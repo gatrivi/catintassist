@@ -62,7 +62,7 @@ import {
 } from '../utils/clinicalGuards';
 // v4.157.0 — provider biasing. OFF by default; the medical model costs ~2x EN.
 import { readSttBias, saveSttBias } from '../utils/deepgramListenConfig';
-import { readSttProvider, saveSttProvider } from '../utils/sttProvider';
+import { readSttProvider, saveSttProvider, readGatewayApiKey, saveGatewayApiKey } from '../utils/sttProvider';
 import { readTurnEndSwitch, saveTurnEndSwitch } from '../utils/turnEnd';
 import { readLedgerShadowSwitch, writeLedgerShadowSwitch } from '../utils/sttLedgerShadow';
 import {
@@ -167,6 +167,12 @@ export default function SettingsPanel({
   const [sttLatencyMode, setSttLatencyMode] = useState(loadSttLatencyMode);
   const [turnEndOn, setTurnEndOn] = useState(readTurnEndSwitch); // v4.197.0
 const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.0
+  // v4.232.1: Groq/AssemblyAI keys pasted here (sent only to the local gateway).
+  const [gatewayKeyDraft, setGatewayKeyDraft] = useState('');
+  const [gatewayKeys, setGatewayKeys] = useState(() => ({
+    groq: readGatewayApiKey('groq'),
+    assemblyai: readGatewayApiKey('assemblyai'),
+  }));
   const [ledgerShadowOn, setLedgerShadowOn] = useState(readLedgerShadowSwitch); // v4.201.0
   // v4.155.0 — domain repair switch (OFF by default; see utils/clinicalGuards.js)
   const [domainRepairOn, setDomainRepairOn] = useState(isDomainRepairEnabled);
@@ -500,18 +506,66 @@ const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.
               )}
               {sttProvider === 'groq' && (
                 <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', lineHeight: 1.5 }}>
-                  Groq: set <code>$env:GROQ_API_KEY</code> (free at console.groq.com), run{' '}
+                  Groq: paste your free key below (console.groq.com → API Keys), run{' '}
                   <code>scripts\local-whisper\run.ps1 --provider groq</code>, then CONNECT. Finals-only
                   (text at pause), free ~8h audio/day. One-socket EN+ES mode halves quota use.
                 </p>
               )}
               {sttProvider === 'assemblyai' && (
                 <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', lineHeight: 1.5 }}>
-                  AssemblyAI: set <code>$env:ASSEMBLYAI_API_KEY</code> ($50 signup credit ≈ 333 streaming
-                  hours), run <code>scripts\local-whisper\run.ps1 --provider assemblyai</code>, then
-                  CONNECT. True streaming; billed per session minute — STOP ends the session.
+                  AssemblyAI: paste your key below ($50 signup credit ≈ 333 streaming hours), run{' '}
+                  <code>scripts\local-whisper\run.ps1 --provider assemblyai</code>, then CONNECT.
+                  True streaming; billed per session minute — STOP ends the session.
                   One-socket EN+ES mode strongly recommended.
                 </p>
+              )}
+              {(sttProvider === 'groq' || sttProvider === 'assemblyai') && (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    aria-label={`${sttProvider} API key`}
+                    placeholder={sttProvider === 'groq' ? 'gsk_... (paste Groq API key)' : 'AssemblyAI API key'}
+                    value={gatewayKeyDraft}
+                    onChange={(e) => setGatewayKeyDraft(e.target.value)}
+                    style={{
+                      flex: '1 1 220px', minWidth: 0, padding: '7px 10px', borderRadius: 8, fontSize: 12,
+                      border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.35)', color: '#fff',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    style={tabBtn}
+                    onClick={() => {
+                      const saved = saveGatewayApiKey(sttProvider, gatewayKeyDraft);
+                      setGatewayKeys((prev) => ({ ...prev, [sttProvider]: saved }));
+                      setGatewayKeyDraft('');
+                    }}
+                  >
+                    Save key
+                  </button>
+                  {gatewayKeys[sttProvider] && (
+                    <>
+                      <span style={{ fontSize: 11, color: '#86efac' }}>
+                        saved …{gatewayKeys[sttProvider].slice(-4)}
+                      </span>
+                      <button
+                        type="button"
+                        style={tabBtn}
+                        onClick={() => {
+                          saveGatewayApiKey(sttProvider, '');
+                          setGatewayKeys((prev) => ({ ...prev, [sttProvider]: null }));
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )}
+                  <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', margin: 0, lineHeight: 1.5, flexBasis: '100%' }}>
+                    Stored only on this device; sent to your local gateway (127.0.0.1), never bundled.
+                    Env var on the gateway machine also works.
+                  </p>
+                </div>
               )}
             </div>
             {sttProvider === 'deepgram' && <DeepgramKeyVault embedded />}

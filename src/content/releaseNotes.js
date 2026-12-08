@@ -25,6 +25,33 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.232.1',
+    id: 'groq-key-in-settings',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Pega tu clave de Groq en Settings',
+      intro: 'Ya no necesitas variables de entorno: con Groq o AssemblyAI seleccionados, Settings → STT source muestra un campo para pegar tu clave. Se guarda solo en este dispositivo y se envía únicamente a tu gateway local.',
+      sections: [{
+        heading: 'Cómo',
+        bullets: [
+          'Settings → Deepgram → STT source → Groq Whisper → pega tu clave gsk_... → Save key.',
+          'Corre el gateway (run.ps1 --provider groq) y pulsa CONNECT.',
+        ],
+      }],
+    },
+    en: {
+      title: 'Paste your Groq key in Settings',
+      intro: 'No more env vars: with Groq or AssemblyAI selected, Settings → STT source shows a field to paste your key. It is stored only on this device and sent only to your local gateway.',
+      sections: [{
+        heading: 'How',
+        bullets: [
+          'Settings → Deepgram → STT source → Groq Whisper → paste your gsk_... key → Save key.',
+          'Run the gateway (run.ps1 --provider groq) and press CONNECT.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.232.0',
     id: 'groq-assemblyai-stt',
     highlightElementIds: ['settings-stt-source'],

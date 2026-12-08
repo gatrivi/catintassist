@@ -101,6 +101,19 @@ def test_transcribe_any_dispatch_local_fallback():
     assert server.transcribe_any(b"", "en", "local")["text"] == ""
 
 
+def test_resolve_provider_key_precedence():
+    # Settings-pasted (?key=, v4.232.1) beats env; blank falls through to env.
+    os.environ["GROQ_API_KEY"] = "env-key"
+    try:
+        assert server.resolve_provider_key("settings-key", "GROQ_API_KEY") == "settings-key"
+        assert server.resolve_provider_key("  settings-key  ", "GROQ_API_KEY") == "settings-key"
+        assert server.resolve_provider_key("", "GROQ_API_KEY") == "env-key"
+        assert server.resolve_provider_key(None, "GROQ_API_KEY") == "env-key"
+    finally:
+        os.environ.pop("GROQ_API_KEY", None)
+    assert server.resolve_provider_key(None, "GROQ_API_KEY") is None
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -110,4 +123,5 @@ if __name__ == "__main__":
     test_aai_url()
     test_aai_turn_to_result()
     test_transcribe_any_dispatch_local_fallback()
-    print("PASS test_gateway (8 tests)")
+    test_resolve_provider_key_precedence()
+    print("PASS test_gateway (9 tests)")

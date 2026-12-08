@@ -2,6 +2,11 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.232.1 - Paste Groq/AssemblyAI key in Settings (sent to local gateway)
+
+- **Settings (`SettingsPanel.js` + `sttProvider.js`):** with provider `groq`/`assemblyai`, a password field saves the key to this device's localStorage; it rides the socket URL as `?key=` to the localhost gateway only. Env var on the gateway machine still works as fallback.
+- **Gateway (`server.py`):** `resolve_provider_key()` — `?key=` wins over env. Connection log no longer prints the raw path (could carry the key).
+
 ## v4.232.0 - Groq + AssemblyAI STT providers via local gateway
 
 - **New gateway backends (`scripts/local-whisper/server.py`):** per-connection `?provider=local|groq|assemblyai` (CLI `--provider` default). All emit the same Deepgram-shaped Results; pipeline unchanged.
