@@ -200,6 +200,18 @@ def resolve_provider_key(query_key, env_name):
     return (os.environ.get(env_name) or "").strip() or None
 
 
+def groq_headers(key, content_type):
+    # Groq sits behind Cloudflare, which rejects Python-urllib's default
+    # User-Agent with HTTP 403 error 1010 (verified live: a plain product
+    # UA gets 401 for a bad key = auth actually reached).
+    return {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": content_type,
+        "User-Agent": "catintassist-gateway/1.0",
+        "Accept": "application/json",
+    }
+
+
 def transcribe_groq(pcm: bytes, lang, key=None):
     key = (key or "").strip() or resolve_provider_key(None, "GROQ_API_KEY")
     if not key:
@@ -209,10 +221,10 @@ def transcribe_groq(pcm: bytes, lang, key=None):
         GROQ_URL,
         data=body,
         method="POST",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": ctype},
+        headers=groq_headers(key, ctype),
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", "replace")[:300]
@@ -480,7 +492,13 @@ async def handle(websocket, path_arg=None):
             try:
                 res = await run_transcribe(snapshot, whisper_lang, provider, conn_key)
             except Exception as err:
-                print(f"[{provider}] transcribe error: {err}")
+                # Drop this chunk. Retrying the same snapshot every tick
+                # (0.4s) spams the provider (403/429 log flood) and starves
+                # the other socket behind the executor lock.
+                print(f"[{provider}] transcribe error (chunk dropped): {err}")
+                del buf[:len(snapshot)]
+                audio_seconds += len(snapshot) / BYTES_PER_SEC
+                last_interim_len = 0
                 continue
             if res["text"]:
                 dur = len(snapshot) / BYTES_PER_SEC

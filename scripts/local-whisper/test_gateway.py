@@ -121,6 +121,14 @@ def test_max_buffer_for():
     assert server.max_buffer_for("assemblyai") == server.MAX_BUFFER_SEC
 
 
+def test_groq_headers():
+    # urllib's default UA gets HTTP 403 error 1010 from Groq's Cloudflare.
+    h = server.groq_headers("gsk_x", "multipart/form-data; boundary=b")
+    assert h["Authorization"] == "Bearer gsk_x"
+    assert "Python-urllib" not in h["User-Agent"]
+    assert h["User-Agent"].startswith("catintassist-gateway/")
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -132,4 +140,5 @@ if __name__ == "__main__":
     test_transcribe_any_dispatch_local_fallback()
     test_resolve_provider_key_precedence()
     test_max_buffer_for()
-    print("PASS test_gateway (10 tests)")
+    test_groq_headers()
+    print("PASS test_gateway (11 tests)")
