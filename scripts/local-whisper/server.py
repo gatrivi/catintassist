@@ -185,6 +185,33 @@ def build_groq_multipart(wav_bytes: bytes, lang, model=None):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def is_language_mismatch(forced_lang, detected_lang):
+    """Forced socket (en/es) but Groq detected the other language.
+
+    Whisper then returns a TRANSLATION of the audio, duplicating (mirrored)
+    what the correct-language socket already produces. The app routes by
+    socket lane, so accepting it paints mirror bubbles (\"Thank you.\" /
+    \"Gracias.\" pairs). Drop the chunk; the matching socket has the original.
+    """
+    return bool(forced_lang and detected_lang and detected_lang != forced_lang)
+
+
+def pcm_rms(pcm: bytes) -> float:
+    """RMS of int16 mono PCM (0 = silence)."""
+    if len(pcm) < 2:
+        return 0.0
+    arr = np.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype="<i2").astype(np.float32)
+    if arr.size == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(arr * arr)))
+
+
+# Below this RMS the chunk is room noise / near-silence — Whisper/Groq REST
+# hallucinates the classic subtitle phrases there (\"Thank you\" / \"Gracias\").
+# Real phone speech sits far above it; Groq has no VAD param to do this for us.
+GROQ_MIN_RMS = 350.0
+
+
 def parse_groq_response(data):
     """Groq verbose_json → the {text, confidence, language} shape the ticker uses."""
     text = (data.get("text") or "").strip()
@@ -235,7 +262,10 @@ def transcribe_groq(pcm: bytes, lang, key=None):
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", "replace")[:300]
         raise RuntimeError(f"Groq HTTP {err.code}: {detail}") from err
-    return parse_groq_response(data)
+    res = parse_groq_response(data)
+    if is_language_mismatch(lang, res.get("language")):
+        return {"text": "", "confidence": 0.0, "language": res["language"], "dropped_mismatch": True}
+    return res
 
 
 def transcribe_any(pcm: bytes, lang, provider, key=None):
@@ -425,14 +455,16 @@ async def handle(websocket, path_arg=None):
                         # last words before STOP are not lost.
                         if len(buf) >= int(MIN_FINAL_SEC * BYTES_PER_SEC):
                             try:
-                                res = await run_transcribe(bytes(buf), whisper_lang)
-                                if res["text"]:
+                                res = await run_transcribe(bytes(buf), whisper_lang, provider, conn_key)
+                                if res.get("dropped_mismatch"):
+                                    print(f"[groq] dropped mismatch chunk (detected={res.get('language')} socket={whisper_lang or 'auto'})")
+                                elif res["text"]:
                                     await websocket.send(make_result(
                                         res["text"], res["confidence"], res["language"],
                                         True, True, audio_seconds, len(buf) / BYTES_PER_SEC,
                                     ))
                             except Exception as err:
-                                print(f"[whisper] close flush error: {err}")
+                                print(f"[{provider}] close flush error: {err}")
                         break
         except Exception:
             pass
@@ -497,6 +529,12 @@ async def handle(websocket, path_arg=None):
             if not (should_final or (grew and provider != "groq")):
                 continue
             snapshot = bytes(buf)
+            if provider == "groq" and pcm_rms(snapshot) < GROQ_MIN_RMS:
+                # Near-silence chunk: skip the POST (quota + hallucination fuel).
+                del buf[:len(snapshot)]
+                audio_seconds += len(snapshot) / BYTES_PER_SEC
+                last_interim_len = 0
+                continue
             try:
                 res = await run_transcribe(snapshot, whisper_lang, provider, conn_key)
             except Exception as err:
@@ -508,6 +546,8 @@ async def handle(websocket, path_arg=None):
                 audio_seconds += len(snapshot) / BYTES_PER_SEC
                 last_interim_len = 0
                 continue
+            if res.get("dropped_mismatch"):
+                print(f"[groq] dropped mismatch chunk (detected={res.get('language')} socket={whisper_lang or 'auto'})")
             if res["text"]:
                 dur = len(snapshot) / BYTES_PER_SEC
                 payload = make_result(

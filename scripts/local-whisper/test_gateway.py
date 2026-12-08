@@ -135,6 +135,24 @@ def test_executor_for():
     assert server.executor_for("assemblyai") is server.EXECUTOR
 
 
+def test_language_mismatch():
+    # Forced socket + other detected language = translated mirror → drop.
+    assert server.is_language_mismatch("en", "es") is True
+    assert server.is_language_mismatch("es", "en") is True
+    assert server.is_language_mismatch("en", "en") is False
+    assert server.is_language_mismatch("en", None) is False
+    assert server.is_language_mismatch(None, "es") is False  # multi/auto: keep
+
+
+def test_pcm_rms_and_gate():
+    assert server.pcm_rms(b"") == 0.0
+    assert server.pcm_rms(b"\x00\x00" * 16000) == 0.0
+    loud = (b"\xff\x3f" * 16000)  # constant ~16383 amplitude
+    assert server.pcm_rms(loud) > server.GROQ_MIN_RMS
+    quiet = (b"\x20\x00" * 16000)  # constant 32 amplitude — room noise floor
+    assert server.pcm_rms(quiet) < server.GROQ_MIN_RMS
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -148,4 +166,6 @@ if __name__ == "__main__":
     test_max_buffer_for()
     test_groq_headers()
     test_executor_for()
-    print("PASS test_gateway (12 tests)")
+    test_language_mismatch()
+    test_pcm_rms_and_gate()
+    print("PASS test_gateway (14 tests)")
