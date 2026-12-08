@@ -62,6 +62,7 @@ import {
 } from '../utils/clinicalGuards';
 // v4.157.0 — provider biasing. OFF by default; the medical model costs ~2x EN.
 import { readSttBias, saveSttBias } from '../utils/deepgramListenConfig';
+import { readSttProvider, saveSttProvider } from '../utils/sttProvider';
 import { readTurnEndSwitch, saveTurnEndSwitch } from '../utils/turnEnd';
 import { readLedgerShadowSwitch, writeLedgerShadowSwitch } from '../utils/sttLedgerShadow';
 import {
@@ -165,6 +166,7 @@ export default function SettingsPanel({
   const [languagePair, setLanguagePair] = useState(loadLanguagePair);
   const [sttLatencyMode, setSttLatencyMode] = useState(loadSttLatencyMode);
   const [turnEndOn, setTurnEndOn] = useState(readTurnEndSwitch); // v4.197.0
+const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.0
   const [ledgerShadowOn, setLedgerShadowOn] = useState(readLedgerShadowSwitch); // v4.201.0
   // v4.155.0 — domain repair switch (OFF by default; see utils/clinicalGuards.js)
   const [domainRepairOn, setDomainRepairOn] = useState(isDomainRepairEnabled);
@@ -473,6 +475,30 @@ export default function SettingsPanel({
                 {deepgramPrompt.body}
               </div>
             )}
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>STT source</div>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                {[{ id: 'deepgram', label: 'Deepgram (cloud)' }, { id: 'local', label: 'Local Whisper (no key)' }].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSttProviderState(saveSttProvider(opt.id))}
+                    style={{
+                      ...tabBtn,
+                      background: sttProvider === opt.id ? 'rgba(34, 211, 238, 0.22)' : tabBtn.background,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {sttProvider === 'local' && (
+                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', lineHeight: 1.5 }}>
+                  Local: run <code>scripts\local-whisper\run.ps1</code>, then press CONNECT. No API key.
+                  Runs on CPU — use the one-socket EN+ES mode below for best speed.
+                </p>
+              )}
+            </div>
             <DeepgramKeyVault embedded />
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>STT latency mode</div>

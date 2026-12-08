@@ -25,6 +25,35 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.231.0',
+    id: 'local-whisper-stt',
+    highlightElementIds: [],
+    es: {
+      title: 'Transcripción local (Whisper, sin clave)',
+      intro: 'Puedes usar un servidor Whisper local en vez de Deepgram. No necesita API key ni cuenta; corre en tu CPU y el audio no sale de la máquina.',
+      sections: [{
+        heading: 'Cómo',
+        bullets: [
+          'Ejecuta scripts\\local-whisper\\run.ps1 (instala faster-whisper la primera vez).',
+          'Settings → Deepgram → STT source → Local Whisper → CONNECT.',
+          'Usa el modo de un solo socket EN+ES para mejor velocidad.',
+        ],
+      }],
+    },
+    en: {
+      title: 'Local transcription (Whisper, no key)',
+      intro: 'Run a local Whisper server instead of Deepgram. No API key or account; it runs on your CPU and audio never leaves the machine.',
+      sections: [{
+        heading: 'How',
+        bullets: [
+          'Run scripts\\local-whisper\\run.ps1 (installs faster-whisper on first run).',
+          'Settings → Deepgram → STT source → Local Whisper → CONNECT.',
+          'Use one-socket EN+ES mode for best speed.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.230.1',
     id: 'deepgram-key-probe',
     highlightElementIds: [],

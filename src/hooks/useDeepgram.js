@@ -8,6 +8,11 @@ import {
 import { notifyDeepgramKeyNeeded } from "../utils/deepgramSettingsPrompt";
 import { testDeepgramKey } from "../utils/deepgramKeyTest";
 import {
+  buildProviderSocket,
+  isLocalStt,
+  readLocalSttUrl,
+} from "../utils/sttProvider";
+import {
   classifyDeepgramClose,
   buildFailureMessage,
   shouldRetryConnectClose,
@@ -985,7 +990,13 @@ export const useDeepgram = () => {
       //   401 → Deepgram rejected the key → regenerate it
       //   403 → key exists but lacks scopes
       //   else → couldn't reach Deepgram (network/CORS)
-      if (cat === FAILURE.AUTH) {
+      // v4.231.0: the local provider has no key — a failure here just means the
+      // gateway process is not running on this machine.
+      if (cat === FAILURE.AUTH && isLocalStt()) {
+        setConnectionMessage(
+          `Local Whisper not reachable at ${readLocalSttUrl()} — start scripts\\local-whisper\\run.ps1, then press CONNECT.`,
+        );
+      } else if (cat === FAILURE.AUTH) {
         const probeKey = getEffectiveDeepgramKey();
         if (probeKey) {
           testDeepgramKey(probeKey)
@@ -1102,7 +1113,8 @@ export const useDeepgram = () => {
   const startDeepgram = useCallback(
     (stream) => {
       const API_KEY = getEffectiveDeepgramKey();
-      if (!API_KEY) {
+      const localProvider = isLocalStt();
+      if (!localProvider && !API_KEY) {
         catError("[Deepgram:key] API KEY MISSING");
         critLog("error", "credential unavailable", {
           reason: "browser_key_missing",
@@ -1484,9 +1496,9 @@ export const useDeepgram = () => {
         // v4.154.0 (locked by a test in deepgramListenConfig.test.js).
         const sttBias = { ...readSttBias(), utteranceEnd: readTurnEndSwitch() };
         utteranceEndArmedRef.current[lang] = sttBias.utteranceEnd; // what THIS socket was opened with
-        const url = buildListenUrl(lang, sttLatencyModeRef.current, sttBias);
-        catLog("[Deepgram:open] OPENING SOCKET", { lang, socketSide, url, sttBias });
-        const ws = new WebSocket(url, ["token", API_KEY]);
+        const provider = isLocalStt() ? "local" : "deepgram";
+        const ws = buildProviderSocket(lang, sttLatencyModeRef.current, sttBias);
+        catLog("[Deepgram:open] OPENING SOCKET", { lang, socketSide, url: ws.url, sttBias, provider });
         const sk = socketSide === "En" ? "socketEn" : "socketEs";
         const skClose = socketSide === "En" ? "socketEnClose" : "socketEsClose";
 
@@ -2118,6 +2130,7 @@ export const useDeepgram = () => {
 
   /** Open a KeepAlive-only pair on the preserved stream. Never starts audio. */
   const openEarPair = useCallback(() => {
+    if (isLocalStt()) return false; // local: no always-on warm pair (saves CPU)
     const API_KEY = getEffectiveDeepgramKey();
     if (!API_KEY) return false;
     const stream = streamRef.current;
