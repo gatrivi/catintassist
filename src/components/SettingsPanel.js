@@ -679,21 +679,12 @@ export default function SettingsPanel({
         {section === 'dg-key' && (
           <div style={{ marginTop: 12 }}>
             <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 8 }}>
-              DG Key
+              API key
             </div>
-            <div style={{ background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 12 }}>
-              <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>
-                Runtime Deepgram API key status
-              </p>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)' }}>
-                  Source: {getDeepgramKeySource()}
-                </span>
-              </div>
-              <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
-                Use the DeepgramKeyVault tab to manage encrypted key storage.
-              </p>
+            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 10 }}>
+              Active source: {getDeepgramKeySource()}
             </div>
+            <DeepgramKeyVault embedded />
           </div>
         )}
         {section === 'language' && (
