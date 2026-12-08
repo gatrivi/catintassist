@@ -168,7 +168,8 @@ export default function SettingsPanel({
   const [turnEndOn, setTurnEndOn] = useState(readTurnEndSwitch); // v4.197.0
 const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.0
   // v4.232.1: Groq/AssemblyAI keys pasted here (sent only to the local gateway).
-  const [gatewayKeyDraft, setGatewayKeyDraft] = useState('');
+  // v4.232.2: one draft per provider — both fields always visible.
+  const [gatewayKeyDrafts, setGatewayKeyDrafts] = useState({ groq: '', assemblyai: '' });
   const [gatewayKeys, setGatewayKeys] = useState(() => ({
     groq: readGatewayApiKey('groq'),
     assemblyai: readGatewayApiKey('assemblyai'),
@@ -519,54 +520,62 @@ const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.
                   One-socket EN+ES mode strongly recommended.
                 </p>
               )}
-              {(sttProvider === 'groq' || sttProvider === 'assemblyai') && (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    aria-label={`${sttProvider} API key`}
-                    placeholder={sttProvider === 'groq' ? 'gsk_... (paste Groq API key)' : 'AssemblyAI API key'}
-                    value={gatewayKeyDraft}
-                    onChange={(e) => setGatewayKeyDraft(e.target.value)}
-                    style={{
-                      flex: '1 1 220px', minWidth: 0, padding: '7px 10px', borderRadius: 8, fontSize: 12,
-                      border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.35)', color: '#fff',
-                    }}
-                  />
-                  <button
-                    type="button"
-                    style={tabBtn}
-                    onClick={() => {
-                      const saved = saveGatewayApiKey(sttProvider, gatewayKeyDraft);
-                      setGatewayKeys((prev) => ({ ...prev, [sttProvider]: saved }));
-                      setGatewayKeyDraft('');
-                    }}
-                  >
-                    Save key
-                  </button>
-                  {gatewayKeys[sttProvider] && (
-                    <>
-                      <span style={{ fontSize: 11, color: '#86efac' }}>
-                        saved …{gatewayKeys[sttProvider].slice(-4)}
-                      </span>
-                      <button
-                        type="button"
-                        style={tabBtn}
-                        onClick={() => {
-                          saveGatewayApiKey(sttProvider, '');
-                          setGatewayKeys((prev) => ({ ...prev, [sttProvider]: null }));
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </>
-                  )}
-                  <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', margin: 0, lineHeight: 1.5, flexBasis: '100%' }}>
-                    Stored only on this device; sent to your local gateway (127.0.0.1), never bundled.
-                    Env var on the gateway machine also works.
-                  </p>
-                </div>
-              )}
+              {/* v4.232.2: always visible (was hidden until provider selected — users couldn't find it) */}
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>Groq / AssemblyAI API keys</div>
+                {[
+                  { id: 'groq', label: 'Groq', placeholder: 'gsk_... (paste Groq API key)' },
+                  { id: 'assemblyai', label: 'AssemblyAI', placeholder: 'AssemblyAI API key' },
+                ].map((p) => (
+                  <div key={p.id} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', minWidth: 78 }}>{p.label}</span>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      aria-label={`${p.label} API key`}
+                      placeholder={p.placeholder}
+                      value={gatewayKeyDrafts[p.id]}
+                      onChange={(e) => setGatewayKeyDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                      style={{
+                        flex: '1 1 200px', minWidth: 0, padding: '7px 10px', borderRadius: 8, fontSize: 12,
+                        border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.35)', color: '#fff',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      style={tabBtn}
+                      onClick={() => {
+                        const saved = saveGatewayApiKey(p.id, gatewayKeyDrafts[p.id]);
+                        setGatewayKeys((prev) => ({ ...prev, [p.id]: saved }));
+                        setGatewayKeyDrafts((prev) => ({ ...prev, [p.id]: '' }));
+                      }}
+                    >
+                      Save key
+                    </button>
+                    {gatewayKeys[p.id] && (
+                      <>
+                        <span style={{ fontSize: 11, color: '#86efac' }}>
+                          saved …{gatewayKeys[p.id].slice(-4)}
+                        </span>
+                        <button
+                          type="button"
+                          style={tabBtn}
+                          onClick={() => {
+                            saveGatewayApiKey(p.id, '');
+                            setGatewayKeys((prev) => ({ ...prev, [p.id]: null }));
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', margin: 0, lineHeight: 1.5 }}>
+                  Stored only on this device; sent to your local gateway (127.0.0.1), never bundled.
+                  Env var on the gateway machine also works.
+                </p>
+              </div>
             </div>
             {sttProvider === 'deepgram' && <DeepgramKeyVault embedded />}
             <div style={{ marginTop: 12 }}>

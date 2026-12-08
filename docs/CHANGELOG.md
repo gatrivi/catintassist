@@ -2,6 +2,10 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.232.2 - Groq/AssemblyAI key fields always visible in Settings
+
+- **Settings (`SettingsPanel.js`):** both gateway key fields now always render under STT source (v4.232.1 hid them until the provider was selected — undiscoverable).
+
 ## v4.232.1 - Paste Groq/AssemblyAI key in Settings (sent to local gateway)
 
 - **Settings (`SettingsPanel.js` + `sttProvider.js`):** with provider `groq`/`assemblyai`, a password field saves the key to this device's localStorage; it rides the socket URL as `?key=` to the localhost gateway only. Env var on the gateway machine still works as fallback.

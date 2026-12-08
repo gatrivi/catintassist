@@ -181,3 +181,4 @@
 | 2026-12-08T17:09:59.300Z | b799f2a | v4.230.2 key probe uses listen endpoint (CORS fix) |
 | 2026-12-08T17:45:14.652Z | dfc8992 | v4.231.0 local Whisper STT + provider switch |
 | 2026-12-08T18:51:53.427Z | 308c31d | v4.232.0 Groq + AssemblyAI STT |
+| 2026-12-08T19:08:42.655Z | e456926 | v4.232.1 Groq key in Settings |

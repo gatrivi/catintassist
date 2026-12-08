@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.232.2',
+    id: 'groq-key-always-visible',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Clave de Groq siempre visible en Settings',
+      intro: 'Los campos de clave de Groq y AssemblyAI ahora están siempre visibles bajo STT source, sin tener que seleccionar primero el proveedor.',
+      sections: [{ heading: 'Dónde', bullets: ['Settings → Deepgram → STT source → Groq / AssemblyAI API keys.'] }],
+    },
+    en: {
+      title: 'Groq key field always visible in Settings',
+      intro: 'The Groq and AssemblyAI key fields now always show under STT source — no need to select the provider first.',
+      sections: [{ heading: 'Where', bullets: ['Settings → Deepgram → STT source → Groq / AssemblyAI API keys.'] }],
+    },
+  },
+  {
     version: '4.232.1',
     id: 'groq-key-in-settings',
     highlightElementIds: ['settings-stt-source'],
