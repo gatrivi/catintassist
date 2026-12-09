@@ -28,6 +28,7 @@ import json
 import math
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -274,9 +275,32 @@ def transcribe_any(pcm: bytes, lang, provider, key=None):
     return transcribe_local(pcm, lang)
 
 
+# Groq free tier: 20 requests/min per model. Pair mode (EN+ES finals every
+# ~5s per socket) exceeds that and every excess chunk is dropped on 429.
+# Pace POST starts globally at ~17.6/min max — under the limit, whichever
+# socket mode the app runs. One-socket mode still halves quota burn.
+GROQ_MIN_INTERVAL_SEC = 3.4
+GROQ_POST_LOCK = None  # asyncio.Lock, created in main_async
+_last_groq_post_at = 0.0
+
+
+def groq_pacing_wait(now, last_post_at, interval=GROQ_MIN_INTERVAL_SEC):
+    return max(0.0, interval - (now - last_post_at))
+
+
+async def _pace_groq_post():
+    global _last_groq_post_at
+    async with GROQ_POST_LOCK:
+        wait = groq_pacing_wait(time.time(), _last_groq_post_at)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _last_groq_post_at = time.time()
+
+
 async def run_transcribe(pcm: bytes, lang, provider="local", key=None):
     loop = asyncio.get_running_loop()
-    if provider == "groq":  # network-bound: no lock, parallel posts (latency)
+    if provider == "groq":  # network-bound: parallel posts, paced starts (RPM)
+        await _pace_groq_post()
         return await loop.run_in_executor(executor_for(provider), transcribe_any, pcm, lang, provider, key)
     async with MODEL_LOCK:  # CPU whisper: serialize or thrash
         return await loop.run_in_executor(executor_for(provider), transcribe_any, pcm, lang, provider, key)
@@ -597,10 +621,11 @@ async def handle(websocket, path_arg=None):
 
 
 async def main_async(host, port, model_size, device, compute, default_provider):
-    global MODEL, MODEL_LOCK, MODEL_ARGS, DEFAULT_PROVIDER
+    global MODEL, MODEL_LOCK, MODEL_ARGS, DEFAULT_PROVIDER, GROQ_POST_LOCK
     DEFAULT_PROVIDER = default_provider
     MODEL_ARGS = (model_size, device, compute)
     MODEL_LOCK = asyncio.Lock()
+    GROQ_POST_LOCK = asyncio.Lock()
     used = model_size
     if default_provider == "local":
         MODEL, used = load_model(model_size, device, compute)

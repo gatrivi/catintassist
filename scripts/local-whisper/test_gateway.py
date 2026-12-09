@@ -153,6 +153,14 @@ def test_pcm_rms_and_gate():
     assert server.pcm_rms(quiet) < server.GROQ_MIN_RMS
 
 
+def test_groq_pacing_wait():
+    # Free tier is 20 RPM; pacing caps starts at ~17.6/min.
+    assert server.GROQ_MIN_INTERVAL_SEC >= 3.0
+    assert server.groq_pacing_wait(100.0, 100.0) == server.GROQ_MIN_INTERVAL_SEC
+    assert server.groq_pacing_wait(101.0, 100.0) == server.GROQ_MIN_INTERVAL_SEC - 1.0
+    assert server.groq_pacing_wait(200.0, 100.0) == 0.0
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -168,4 +176,5 @@ if __name__ == "__main__":
     test_executor_for()
     test_language_mismatch()
     test_pcm_rms_and_gate()
-    print("PASS test_gateway (14 tests)")
+    test_groq_pacing_wait()
+    print("PASS test_gateway (15 tests)")
