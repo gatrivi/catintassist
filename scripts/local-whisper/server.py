@@ -246,26 +246,53 @@ def groq_headers(key, content_type):
     }
 
 
+def post_with_dns_retry(send_once, retries=1, delay_sec=0.7, sleep=time.sleep):
+    """Retry once on URLError only.
+
+    Windows DNS fails in bursts (`getaddrinfo failed`); those requests never
+    reached Groq, so a retry costs no quota. HTTPError (401/429/403) is a
+    real answer — propagate immediately.
+    """
+    attempt = 0
+    while True:
+        try:
+            return send_once()
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError:
+            attempt += 1
+            if attempt > retries:
+                raise
+            sleep(delay_sec)
+
+
 def transcribe_groq(pcm: bytes, lang, key=None):
     key = (key or "").strip() or resolve_provider_key(None, "GROQ_API_KEY")
     if not key:
         raise RuntimeError("Groq gateway: no key — paste it in app Settings or set GROQ_API_KEY")
     body, ctype = build_groq_multipart(pcm_to_wav(pcm), lang)
-    req = urllib.request.Request(
-        GROQ_URL,
-        data=body,
-        method="POST",
-        headers=groq_headers(key, ctype),
-    )
-    try:
+
+    def send_once():
+        req = urllib.request.Request(
+            GROQ_URL,
+            data=body,
+            method="POST",
+            headers=groq_headers(key, ctype),
+        )
+        t0 = time.time()
         with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            return json.loads(resp.read().decode("utf-8")), round((time.time() - t0) * 1000)
+
+    try:
+        data, ms = post_with_dns_retry(send_once)
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", "replace")[:300]
         raise RuntimeError(f"Groq HTTP {err.code}: {detail}") from err
     res = parse_groq_response(data)
+    res["ms"] = ms
     if is_language_mismatch(lang, res.get("language")):
-        return {"text": "", "confidence": 0.0, "language": res["language"], "dropped_mismatch": True}
+        return {"text": "", "confidence": 0.0, "language": res["language"],
+                "dropped_mismatch": True, "ms": ms}
     return res
 
 
@@ -572,6 +599,8 @@ async def handle(websocket, path_arg=None):
                 continue
             if res.get("dropped_mismatch"):
                 print(f"[groq] dropped mismatch chunk (detected={res.get('language')} socket={whisper_lang or 'auto'})")
+            if provider == "groq" and res.get("ms") is not None:
+                print(f"[groq] chunk post_ms={res['ms']} trigger={'silence' if silence else 'cap'}")
             if res["text"]:
                 dur = len(snapshot) / BYTES_PER_SEC
                 payload = make_result(

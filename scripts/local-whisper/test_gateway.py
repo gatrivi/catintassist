@@ -161,6 +161,43 @@ def test_groq_pacing_wait():
     assert server.groq_pacing_wait(200.0, 100.0) == 0.0
 
 
+def test_post_with_dns_retry():
+    import urllib.error as ue
+
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ue.URLError("getaddrinfo failed")
+        return "ok"
+
+    assert server.post_with_dns_retry(flaky, sleep=lambda s: None) == "ok"
+    assert calls["n"] == 2
+
+    def always_dns_fail():
+        calls["n"] += 1
+        raise ue.URLError("getaddrinfo failed")
+
+    calls["n"] = 0
+    try:
+        server.post_with_dns_retry(always_dns_fail, sleep=lambda s: None)
+        raise AssertionError("expected URLError")
+    except ue.URLError:
+        assert calls["n"] == 2  # initial + 1 retry, then propagate
+
+    def http_fail():
+        calls["n"] += 1
+        raise ue.HTTPError("https://api.groq.com", 401, "unauthorized", {}, None)
+
+    calls["n"] = 0
+    try:
+        server.post_with_dns_retry(http_fail, sleep=lambda s: None)
+        raise AssertionError("expected HTTPError")
+    except ue.HTTPError:
+        assert calls["n"] == 1  # real HTTP answers are never retried
+
+
 if __name__ == "__main__":
     test_parse_query()
     test_pcm_to_wav()
@@ -177,4 +214,5 @@ if __name__ == "__main__":
     test_language_mismatch()
     test_pcm_rms_and_gate()
     test_groq_pacing_wait()
-    print("PASS test_gateway (15 tests)")
+    test_post_with_dns_retry()
+    print("PASS test_gateway (16 tests)")
