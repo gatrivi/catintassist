@@ -2,6 +2,11 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.233.1 - Groq dead-air tuning: faster pause detect, burst pacing
+
+- **Gateway (`server.py`):** ticker 0.4s → 0.15s, silence tail 0.4s → 0.25s, min-final 0.6s → 0.4s — a pause registers ~0.3–0.5s sooner. Pacing is now a token bucket (burst 2 posts, refill 1 per 3.4s; sustained ≤17.6/min, under the 20 RPM free cap): back-to-back short turns no longer eat a rigid 3.4s wait. Expected dead air after the client stops: ~1–1.5s typical (was up to ~5s in rapid exchanges). **Restart the gateway between calls.**
+- **Tests:** `test_gateway.py` token-bucket cases (17 total, green).
+
 ## v4.233.0 - Groq tuning: one-socket forced, 2s cap, loudest-window RMS gate, honest gateway errors
 
 - **One socket (`languageConfig.js`):** provider `groq` always uses one `language=multi` socket (ignores the pair toggle). Pair mode POSTed the same audio twice through the gateway's global 3.4s pacing lock — second socket seconds late — plus Whisper language-mismatch drops.

@@ -49,12 +49,12 @@ SAMPLE_RATE = 16000
 BYTES_PER_SAMPLE = 2  # s16le mono
 BYTES_PER_SEC = SAMPLE_RATE * BYTES_PER_SAMPLE
 
-MIN_FINAL_SEC = 0.6      # do not finalize a blip shorter than this
+MIN_FINAL_SEC = 0.4      # do not finalize a blip shorter than this (0.6->0.4 v4.233.1: short answers post at first pause)
 INTERIM_STEP_SEC = 2.0   # re-draft at most every N seconds of new audio
 MAX_BUFFER_SEC = 12.0    # hard finalize so one long turn cannot grow forever
 SILENCE_RMS = 260        # int16 RMS below this on the tail = end of utterance
-TICK_SEC = 0.4           # how often the transcription loop looks at the buffer
-TAIL_SEC = 0.4           # how much recent audio the silence test looks at
+TICK_SEC = 0.15          # how often the transcription loop looks at the buffer (0.4->0.15 v4.233.1: pause seen sooner)
+TAIL_SEC = 0.25          # how much recent audio the silence test looks at (0.4->0.25 v4.233.1: pause registers sooner)
 
 PROVIDERS = ("local", "groq", "assemblyai")
 DEFAULT_PROVIDER = "local"  # CLI --provider; per-connection ?provider= wins
@@ -321,26 +321,34 @@ def transcribe_any(pcm: bytes, lang, provider, key=None):
     return transcribe_local(pcm, lang)
 
 
-# Groq free tier: 20 requests/min per model. Pair mode (EN+ES finals every
-# ~5s per socket) exceeds that and every excess chunk is dropped on 429.
-# Pace POST starts globally at ~17.6/min max — under the limit, whichever
-# socket mode the app runs. One-socket mode still halves quota burn.
+# Groq free tier: 20 requests/min per model. Token bucket (v4.233.1):
+# burst 2 posts immediately (back-to-back short turns in conversation),
+# then one per GROQ_MIN_INTERVAL_SEC — sustained <=17.6/min, under the cap.
+# (Was: rigid 3.4s spacing — the 2nd rapid turn always ate a full wait.)
 GROQ_MIN_INTERVAL_SEC = 3.4
 GROQ_POST_LOCK = None  # asyncio.Lock, created in main_async
-_last_groq_post_at = 0.0
+_groq_tokens = 2.0     # bucket starts full: first posts never wait
+_groq_last_at = 0.0
 
 
-def groq_pacing_wait(now, last_post_at, interval=GROQ_MIN_INTERVAL_SEC):
-    return max(0.0, interval - (now - last_post_at))
+def groq_token_step(now, tokens, last_at, interval=GROQ_MIN_INTERVAL_SEC, capacity=2):
+    """Pure token-bucket step -> (wait_sec, tokens, last_at). A wait of 0
+    spends one token; otherwise tokens keep refilling and the caller
+    re-asks after sleeping `wait_sec`."""
+    tokens = min(capacity, tokens + max(0.0, now - last_at) / interval)
+    if tokens >= 1.0:
+        return 0.0, tokens - 1.0, now
+    return (1.0 - tokens) * interval, tokens, last_at
 
 
 async def _pace_groq_post():
-    global _last_groq_post_at
+    global _groq_tokens, _groq_last_at
     async with GROQ_POST_LOCK:
-        wait = groq_pacing_wait(time.time(), _last_groq_post_at)
-        if wait > 0:
+        while True:
+            wait, _groq_tokens, _groq_last_at = groq_token_step(time.time(), _groq_tokens, _groq_last_at)
+            if wait <= 0:
+                break
             await asyncio.sleep(wait)
-        _last_groq_post_at = time.time()
 
 
 async def run_transcribe(pcm: bytes, lang, provider="local", key=None):

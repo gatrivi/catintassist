@@ -165,12 +165,18 @@ def test_pcm_loudest_window_rms():
     assert server.pcm_loudest_window_rms(quiet) < server.GROQ_MIN_RMS
 
 
-def test_groq_pacing_wait():
-    # Free tier is 20 RPM; pacing caps starts at ~17.6/min.
+def test_groq_token_bucket():
+    # v4.233.1: burst 2 free, then 1 per interval; sustained <=17.6/min (< 20 RPM cap).
     assert server.GROQ_MIN_INTERVAL_SEC >= 3.0
-    assert server.groq_pacing_wait(100.0, 100.0) == server.GROQ_MIN_INTERVAL_SEC
-    assert server.groq_pacing_wait(101.0, 100.0) == server.GROQ_MIN_INTERVAL_SEC - 1.0
-    assert server.groq_pacing_wait(200.0, 100.0) == 0.0
+    wait, tok, at = server.groq_token_step(1000.0, 2.0, 0.0)
+    assert wait == 0.0 and tok == 1.0 and at == 1000.0
+    wait, tok, at = server.groq_token_step(1000.5, tok, at)
+    assert wait == 0.0 and tok < 0.2  # second burst post spends the refill too
+    wait, tok2, _ = server.groq_token_step(1001.0, tok, at)
+    assert wait > 0.0 and tok2 > tok  # empty bucket: must wait, refill still credited
+    # half an interval of refill = half a token of wait remaining
+    wait, _, _ = server.groq_token_step(1001.0 + server.GROQ_MIN_INTERVAL_SEC / 2, 0.0, 1001.0)
+    assert abs(wait - server.GROQ_MIN_INTERVAL_SEC / 2) < 1e-9
 
 
 def test_post_with_dns_retry():
@@ -226,6 +232,6 @@ if __name__ == "__main__":
     test_language_mismatch()
     test_pcm_rms_and_gate()
     test_pcm_loudest_window_rms()
-    test_groq_pacing_wait()
+    test_groq_token_bucket()
     test_post_with_dns_retry()
     print("PASS test_gateway (17 tests)")
