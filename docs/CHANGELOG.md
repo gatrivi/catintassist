@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.233.2 - Gateway honesty + log hygiene
+
+- **Diagnostics (`ConnectionDiagnosticsBar.js`):** gateway providers now say "groq gateway down / unreachable — start run.ps1 --provider groq" in chip, title and action text (was: Deepgram/auth wording). Key row shows the gateway URL and is always ✓ for gateway providers.
+- **Gateway (`server.py`):** quiet-drop logging triaged — pure room silence (win_rms < `SILENCE_RMS`) clears silently; only soft-speech drops (`dropped SOFT`) are logged. **Restart the gateway between calls.**
+- **Housekeeping:** `run.ps1` runs python `-u` (unbuffered logs); `__pycache__` untracked + gitignored; release-notes catalog entry added (4.233.0/4.233.1 shipped without one — version-sync test caught it).
+- **Tests:** `test_gateway.py` 18 green; full jest green after catalog fix.
+
 ## v4.233.1 - Groq dead-air tuning: faster pause detect, burst pacing
 
 - **Gateway (`server.py`):** ticker 0.4s → 0.15s, silence tail 0.4s → 0.25s, min-final 0.6s → 0.4s — a pause registers ~0.3–0.5s sooner. Pacing is now a token bucket (burst 2 posts, refill 1 per 3.4s; sustained ≤17.6/min, under the 20 RPM free cap): back-to-back short turns no longer eat a rigid 3.4s wait. Expected dead air after the client stops: ~1–1.5s typical (was up to ~5s in rapid exchanges). **Restart the gateway between calls.**

@@ -165,6 +165,16 @@ def test_pcm_loudest_window_rms():
     assert server.pcm_loudest_window_rms(quiet) < server.GROQ_MIN_RMS
 
 
+def test_is_soft_speech_drop():
+    # v4.233.2: pure silence (< SILENCE_RMS) clears silently; soft speech
+    # (SILENCE_RMS..GROQ_MIN_RMS) is logged; at/above the gate it posts.
+    assert server.is_soft_speech_drop(0) is False
+    assert server.is_soft_speech_drop(server.SILENCE_RMS - 1) is False
+    assert server.is_soft_speech_drop(server.SILENCE_RMS) is True
+    assert server.is_soft_speech_drop(server.GROQ_MIN_RMS - 1) is True
+    assert server.is_soft_speech_drop(server.GROQ_MIN_RMS) is False
+
+
 def test_groq_token_bucket():
     # v4.233.1: burst 2 free, then 1 per interval; sustained <=17.6/min (< 20 RPM cap).
     assert server.GROQ_MIN_INTERVAL_SEC >= 3.0
@@ -232,6 +242,7 @@ if __name__ == "__main__":
     test_language_mismatch()
     test_pcm_rms_and_gate()
     test_pcm_loudest_window_rms()
+    test_is_soft_speech_drop()
     test_groq_token_bucket()
     test_post_with_dns_retry()
-    print("PASS test_gateway (17 tests)")
+    print("PASS test_gateway (18 tests)")

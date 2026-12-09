@@ -226,6 +226,17 @@ def pcm_loudest_window_rms(pcm: bytes, win_sec=1.0) -> float:
     return max(_rms_of(arr[i:i + win]) for i in range(0, arr.size - win + 1, step))
 
 
+def is_soft_speech_drop(win_rms: float) -> bool:
+    """True when a dropped chunk MIGHT have held soft speech (worth logging).
+
+    v4.233.2: pure room silence (win_rms < SILENCE_RMS) clears silently —
+    the ticker proposes a finalize every ~0.6s of silence, and logging
+    each one buried the signal (317 lines, all win_rms 0-38, live log).
+    Soft speech lives between SILENCE_RMS and the GROQ gate.
+    """
+    return SILENCE_RMS <= win_rms < GROQ_MIN_RMS
+
+
 # Below this RMS the chunk is room noise / near-silence — Whisper/Groq REST
 # hallucinates the classic subtitle phrases there (\"Thank you\" / \"Gracias\").
 # Real phone speech sits far above it; Groq has no VAD param to do this for us.
@@ -611,9 +622,10 @@ async def handle(websocket, path_arg=None):
             # v4.233.0: gate on the loudest 1s window, NOT the chunk average.
             win_rms = pcm_loudest_window_rms(snapshot) if provider == "groq" else 0.0
             if provider == "groq" and win_rms < GROQ_MIN_RMS:
-                # Near-silence chunk: skip the POST (quota + hallucination fuel).
-                # LOG the skip — invisible drops read as "unreliable".
-                print(f"[groq] dropped quiet chunk secs={len(snapshot) / BYTES_PER_SEC:.1f} win_rms={win_rms:.0f}")
+                # Skip the POST (quota + hallucination fuel). v4.233.2: log
+                # only SOFT-speech drops; pure room silence clears quietly.
+                if is_soft_speech_drop(win_rms):
+                    print(f"[groq] dropped SOFT chunk secs={len(snapshot) / BYTES_PER_SEC:.1f} win_rms={win_rms:.0f}")
                 del buf[:len(snapshot)]
                 audio_seconds += len(snapshot) / BYTES_PER_SEC
                 last_interim_len = 0

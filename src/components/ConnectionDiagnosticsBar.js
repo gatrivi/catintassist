@@ -4,6 +4,7 @@ import { FAILURE } from '../utils/deepgramDiagnostics';
 import { getDeepgramKeyInfo } from '../utils/deepgramRuntimeKey';
 import { isSocketHealthy } from '../utils/dgStatus';
 import { isConnectedButSilent } from '../utils/connectEvidence';
+import { isGatewayStt, readSttProvider, readLocalSttUrl } from '../utils/sttProvider';
 
 const mk = (done, active, failed) => {
   // Important: failure must not look like "the whole app is useless".
@@ -45,6 +46,11 @@ export const ConnectionDiagnosticsBar = ({
   const keyResolved = Boolean(liveKey.key);
   const keySource = liveKey.source || s.keySource || '?';
   const keyMasked = liveKey.masked || s.keyMasked || '';
+  // v4.233.2: gateway providers (groq/local/assemblyai) — wording names the
+  // local gateway, not Deepgram (a dead local gateway is not an auth failure).
+  const gateway = isGatewayStt();
+  const providerName = gateway ? readSttProvider() : 'deepgram';
+  const who = gateway ? `${providerName} gateway` : 'Deepgram';
   const isConnected = connectionState === 'connected';
   const isConnecting = !isConnected && (connectionState === 'connecting' || s.phase === 'connecting');
   const isError = !isConnected && connectionState === 'error';
@@ -91,8 +97,10 @@ export const ConnectionDiagnosticsBar = ({
 
   const catLabel = useMemo(() => {
     const cat = s.failureCategory;
-    return cat ? CATEGORY_LABEL[cat] || cat : null;
-  }, [s.failureCategory]);
+    if (!cat) return null;
+    if (gateway && cat === FAILURE.NETWORK) return 'Gateway unreachable';
+    return CATEGORY_LABEL[cat] || cat;
+  }, [s.failureCategory, gateway]);
 
   const shouldShowAnything =
     (silentWhileConnected || !isConnected) && (isConnecting || isError || hasFailureDetailsText || silentWhileConnected);
@@ -117,11 +125,11 @@ export const ConnectionDiagnosticsBar = ({
       ? { mark: '>', color: '#f59e0b' }
       : { mark: '.', color: 'rgba(255,255,255,0.35)' };
   const chipMainLabel = silentWhileConnected
-    ? (compact ? 'DG up, no audio' : 'Deepgram connected but no audio is flowing')
+    ? (compact ? (gateway ? 'Gateway up, no audio' : 'DG up, no audio') : `${who} connected but no audio is flowing`)
     : isFailureLike
-    ? (compact ? 'Deepgram down' : 'Deepgram down: transcription unavailable')
+    ? (compact ? `${who} down` : `${who} down: transcription unavailable`)
     : hasFailureDetailsText
-      ? (compact ? 'Deepgram check' : 'Deepgram check: details available')
+      ? (compact ? `${who} check` : `${who} check: details available`)
       : 'Connecting...';
   const chipStateClass = silentWhileConnected
     ? ' is-connecting'
@@ -148,8 +156,8 @@ export const ConnectionDiagnosticsBar = ({
 
   const rows = [
     {
-      label: `API key (${keySource} ${keyMasked})`.trim(),
-      ...mk(step1, !step1 && s.phase === 'connecting', failed && !step1),
+      label: gateway ? `${who} at ${readLocalSttUrl()}` : `API key (${keySource} ${keyMasked})`.trim(),
+      ...mk(gateway || step1, !gateway && !step1 && s.phase === 'connecting', !gateway && failed && !step1),
     },
     {
       label: `EN socket${s.socketEnClose ? ` — ${s.socketEnClose}` : ''}`,
@@ -164,7 +172,7 @@ export const ConnectionDiagnosticsBar = ({
       ...mk(step3, !step3 && step1, failed && !step3),
     },
     {
-      label: 'Audio chunks sent to Deepgram',
+      label: gateway ? 'Audio chunks sent to gateway' : 'Audio chunks sent to Deepgram',
       ...mk(step4, step3 && !step4, false),
     },
     {
@@ -175,17 +183,18 @@ export const ConnectionDiagnosticsBar = ({
 
 
   const detailsTitle = silentWhileConnected
-    ? 'Deepgram connected but no audio is flowing'
+    ? `${who} connected but no audio is flowing`
     : failed
-    ? 'Deepgram failure: transcription unavailable'
-    : 'Connecting to Deepgram…';
+    ? `${who} failure: transcription unavailable`
+    : `Connecting to ${who}…`;
   const detailsTitleWithCat = catLabel ? `${detailsTitle} [${catLabel}]` : detailsTitle;
 
   let actionNow = null;
   if (silentWhileConnected) {
     // The nastiest one: looks connected, hears nothing.
-    actionNow =
-      'Sockets are open but no audio reached Deepgram. Check the tab still shares audio (or the mic is unmuted), then press CONNECT again (double-press re-picks the tab).';
+    actionNow = gateway
+      ? 'Sockets are open but no audio reached the gateway. Check the tab still shares audio (or the mic is unmuted), then press CONNECT again.'
+      : 'Sockets are open but no audio reached Deepgram. Check the tab still shares audio (or the mic is unmuted), then press CONNECT again (double-press re-picks the tab).';
   } else if (failed) {
     // Keep this brutally direct so you can get back to work fast.
     if (s.failureCategory === FAILURE.AUTH) {
@@ -193,13 +202,17 @@ export const ConnectionDiagnosticsBar = ({
     } else if (s.failureCategory === FAILURE.QUOTA) {
       actionNow = 'Fix quota/billing: verify plan quota is available, then try again (Zap if stuck).';
     } else if (s.failureCategory === FAILURE.NETWORK) {
-      actionNow = 'Fix network/firewall: allow Deepgram WebSocket + outbound, then try again (Zap if stuck).';
+      actionNow = gateway
+        ? `Fix gateway link: start scripts\\local-whisper\\run.ps1 --provider ${providerName}, then press CONNECT (Zap if stuck).`
+        : 'Fix network/firewall: allow Deepgram WebSocket + outbound, then try again (Zap if stuck).';
     } else if (s.failureCategory === FAILURE.AUDIO) {
       actionNow = 'Fix audio stream: ensure tab audio is shared, mic perms OK, then try again (Zap if stuck).';
     } else if (s.failureCategory === FAILURE.TIMEOUT) {
       actionNow = 'Fix timeout: make sure audio is being sent (tab/mic), then try again (Zap if stuck).';
     } else {
-      actionNow = 'Deepgram is not reachable right now: try Zap, then check API key, network, and audio permissions.';
+      actionNow = gateway
+        ? `Gateway is not reachable right now: start run.ps1 --provider ${providerName}, then press CONNECT.`
+        : 'Deepgram is not reachable right now: try Zap, then check API key, network, and audio permissions.';
     }
   }
 

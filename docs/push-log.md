@@ -189,3 +189,5 @@
 | 2026-12-08T23:14:18.327Z | b06a2a4 | fix(gateway): mismatch drop + energy gate |
 | 2026-12-09T14:54:05.293Z | e5463fb | fix(gateway): Groq pacing under RPM |
 | 2026-12-09T15:35:34.726Z | 0197ede | fix(gateway): DNS retry for Groq posts |
+| 2026-12-09T20:03:38.619Z | 2884996 | v4.233.0 groq tuning |
+| 2026-12-09T21:10:30.838Z | 9ce413e | v4.233.1 groq dead-air tuning |

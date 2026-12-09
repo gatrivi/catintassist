@@ -25,6 +25,35 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.233.2',
+    id: 'groq-dead-air-tuning',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Groq: menos aire muerto tras cada pausa',
+      intro: 'Con Groq, la transcripción usa un solo socket EN+ES, finaliza cada 2s y detecta las pausas casi al instante; las frases suaves ya no se borran por el filtro de volumen. Reinicia el gateway entre llamadas para aplicar.',
+      sections: [{
+        heading: 'Qué cambió',
+        bullets: [
+          'Un solo socket EN+ES con Groq: sin doble envío del mismo audio ni colas de espera.',
+          'El filtro de silencio juzga el segundo más fuerte: palabras suaves dentro de tramos silenciosos ya no se pierden.',
+          'Si el gateway está caído, el aviso dice cómo arrancarlo (run.ps1) en vez de culpar a la clave de Deepgram.',
+        ],
+      }],
+    },
+    en: {
+      title: 'Groq: less dead air after every pause',
+      intro: 'With Groq, transcription uses one EN+ES socket, finalizes every 2s and spots pauses almost instantly; soft speech is no longer deleted by the volume gate. Restart the gateway between calls to apply.',
+      sections: [{
+        heading: 'What changed',
+        bullets: [
+          'One EN+ES socket with Groq: no duplicate posts of the same audio, no pacing queues.',
+          'The quiet gate judges the loudest second: soft words inside quiet stretches survive.',
+          'A dead gateway now says how to start it (run.ps1) instead of blaming your Deepgram key.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.232.4',
     id: 'bubble-colors-column-rule',
     highlightElementIds: [],

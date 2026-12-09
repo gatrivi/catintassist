@@ -15,4 +15,5 @@ if (-not (Test-Path $py)) {
 }
 
 Write-Host "[local-whisper] starting gateway (Ctrl+C to stop)"
-& $py (Join-Path $here "server.py") @args
+# -u: unbuffered, so [groq] lines appear immediately even when redirected to a log file.
+& $py -u (Join-Path $here "server.py") @args
