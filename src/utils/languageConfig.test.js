@@ -59,7 +59,10 @@ describe('languageConfig', () => {
 
 describe('v4.177.0 one socket EN+ES', () => {
   const { usesMultiSocket, setOneSocketEnabled, ONE_SOCKET_KEY } = require('./languageConfig');
-  afterEach(() => localStorage.removeItem(ONE_SOCKET_KEY));
+  afterEach(() => {
+    localStorage.removeItem(ONE_SOCKET_KEY);
+    localStorage.removeItem('catint_stt_provider_v1');
+  });
   test('EN/ES pair uses one multi socket by default', () => {
     expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(true);
   });
@@ -69,5 +72,12 @@ describe('v4.177.0 one socket EN+ES', () => {
   });
   test('non EN/ES pair is untouched', () => {
     expect(usesMultiSocket({ left: 'en', right: 'pt' })).toBe(false);
+  });
+  test('v4.233.0 groq provider forces one socket even with switch OFF', () => {
+    setOneSocketEnabled(false);
+    localStorage.setItem('catint_stt_provider_v1', 'groq');
+    expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(true);
+    localStorage.setItem('catint_stt_provider_v1', 'deepgram');
+    expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(false);
   });
 });

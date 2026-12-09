@@ -1036,16 +1036,20 @@ export const useDeepgram = () => {
         if (attemptId !== connectAttemptIdRef.current) return;
         if (connectFlagsRef.current.phase !== "connecting") return;
         const keyInfo = getDeepgramKeyInfo();
-        const diag = classifyDeepgramClose(code, reason);
+        // v4.233.0: gateway providers never touch Deepgram — a dead local
+        // gateway is NETWORK (not AUTH), and the message names the fix.
+        const gateway = isGatewayStt();
+        const diag = gateway ? { category: FAILURE.NETWORK } : classifyDeepgramClose(code, reason);
 
-
-        const msg = buildFailureMessage({
-          category: diag.category || FAILURE.UNKNOWN,
-          hint: diag.hint,
-          keySource: keyInfo.source,
-          keyMasked: keyInfo.masked,
-          socketLang: lang,
-        });
+        const msg = gateway
+          ? `${readSttProvider()} gateway not reachable at ${readLocalSttUrl()} — start scripts\\local-whisper\\run.ps1 --provider ${readSttProvider()}, then press CONNECT.`
+          : buildFailureMessage({
+              category: diag.category || FAILURE.UNKNOWN,
+              hint: diag.hint,
+              keySource: keyInfo.source,
+              keyMasked: keyInfo.masked,
+              socketLang: lang,
+            });
         failConnection(msg, {
           failureCategory: diag.category || FAILURE.UNKNOWN,
           lastCloseCode: code,
@@ -1965,11 +1969,13 @@ export const useDeepgram = () => {
         };
 
         ws.onerror = (event) => {
-          catError("[Deepgram:err] WEBSOCKET ERROR", { lang, socketSide, event });
+          // v4.233.0: gateway sockets log under their own provider, not Deepgram.
+          const errTag = isGatewayStt() ? `[${readSttProvider()}:err]` : "[Deepgram:err]";
+          catError(`${errTag} WEBSOCKET ERROR`, { lang, socketSide, event });
           if (connectFlagsRef.current.phase === "ready") return;
           if (connectFlagsRef.current.phase !== "connecting") return;
           syncConnectProgress({ [sk]: "error" });
-          catWarn(`[Deepgram:err] ${lang} WebSocket error (awaiting close code…)`);
+          catWarn(`${errTag} ${lang} WebSocket error (awaiting close code…)`);
           critLog("error", `socket error (${lang}/${socketSide})`);
         };
         return ws;

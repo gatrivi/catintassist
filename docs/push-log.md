@@ -185,3 +185,7 @@
 | 2026-12-08T19:20:44.368Z | 8609ce3 | v4.232.2 Groq key always visible |
 | 2026-12-08T19:28:31.452Z | 8747e25 | v4.232.3 Groq first-text fix |
 | 2026-12-08T21:26:45.411Z | d388c92 | fix(gateway): Groq UA 403 + drop-on-error |
+| 2026-12-08T21:29:50.660Z | ac3a5a2 | v4.232.4 colors by column + parallel Groq |
+| 2026-12-08T23:14:18.327Z | b06a2a4 | fix(gateway): mismatch drop + energy gate |
+| 2026-12-09T14:54:05.293Z | e5463fb | fix(gateway): Groq pacing under RPM |
+| 2026-12-09T15:35:34.726Z | 0197ede | fix(gateway): DNS retry for Groq posts |

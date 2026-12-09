@@ -124,10 +124,19 @@ export const setOneSocketEnabled = (on) => {
   return on;
 };
 
-export const usesMultiSocket = (pair = DEFAULT_PAIR) =>
-  pair.left === 'multi' ||
-  pair.right === 'multi' ||
-  (isEnEsProtectionMode(pair) && isOneSocketEnabled());
+export const usesMultiSocket = (pair = DEFAULT_PAIR) => {
+  if (pair.left === 'multi' || pair.right === 'multi') return true;
+  if (!isEnEsProtectionMode(pair)) return false;
+  // v4.233.0: Groq gateway is ALWAYS one-socket. Pair mode POSTs the same
+  // audio twice through the gateway's global 3.4s pacing lock (free-tier
+  // 20 RPM), so the second socket's text lands seconds late — and Whisper
+  // language-mismatch chunks get dropped. Raw key read (not imported from
+  // sttProvider) to avoid an import cycle.
+  try {
+    if (localStorage.getItem('catint_stt_provider_v1') === 'groq') return true;
+  } catch (_) {}
+  return isOneSocketEnabled();
+};
 
 export const getOppositeLang = (detectedLang, pair = DEFAULT_PAIR) => {
   const norm = normalizeLang(detectedLang);

@@ -40,3 +40,6 @@ yarn-error.log*
 # stray local run logs
 t.log
 s.log
+scripts/local-whisper/.venv/
+scripts/local-whisper/server.out.log
+scripts/local-whisper/server.err.log

@@ -2,6 +2,14 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.233.0 - Groq tuning: one-socket forced, 2s cap, loudest-window RMS gate, honest gateway errors
+
+- **One socket (`languageConfig.js`):** provider `groq` always uses one `language=multi` socket (ignores the pair toggle). Pair mode POSTed the same audio twice through the gateway's global 3.4s pacing lock — second socket seconds late — plus Whisper language-mismatch drops.
+- **Gateway (`server.py`):** Groq hard-finalize cap 5s → 2s. Quiet-gate now judges the **loudest 1s window**, not the whole-chunk average (live log 09-12: 109 quiet-drops vs 18 finals — soft words in mostly-quiet chunks were deleted); quiet skips are logged. **Restart the gateway between calls to pick this up.** Groq POST itself measured ~0.55s — latency was accumulation + pacing, not Groq.
+- **Errors (`useDeepgram.js`):** a dead gateway is NETWORK with "start run.ps1 --provider …, then CONNECT" (was: fake Deepgram AUTH + key wording); socket errors log `[groq:err]` under gateway providers.
+- **Tests:** `test_gateway.py` 17 (cap 2.0, loudest-window), `languageConfig.test.js` groq-forces-multi case; full jest (175 files) + build green.
+- **Watch in prod:** `server.out.log` — quiet-drops should collapse vs finals; `trigger=cap` share rises on long turns (expected at 2s cap).
+
 ## v4.232.4 - Bubble colors by column (white source / grey translation) + parallel Groq posts
 
 - **Colors (`wordConfidenceAlign.js`, `index.css`):** plain/mid words no longer carry inline `#ffffff` — they inherit the column (`.bubble-col-source` white, `.bubble-col-translation` grey). Inline white was beating the translation grey on confidence-rendered paths ("sometimes respected"). Mid-confidence now signals via opacity 0.72, not slate `#cbd5e1`. Low-conf amber + superseded/repeat signals unchanged.

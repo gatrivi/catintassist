@@ -197,14 +197,33 @@ def is_language_mismatch(forced_lang, detected_lang):
     return bool(forced_lang and detected_lang and detected_lang != forced_lang)
 
 
+def _rms_of(arr) -> float:
+    return float(np.sqrt(np.mean(arr * arr))) if arr.size else 0.0
+
+
 def pcm_rms(pcm: bytes) -> float:
     """RMS of int16 mono PCM (0 = silence)."""
     if len(pcm) < 2:
         return 0.0
     arr = np.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype="<i2").astype(np.float32)
-    if arr.size == 0:
+    return _rms_of(arr)
+
+
+def pcm_loudest_window_rms(pcm: bytes, win_sec=1.0) -> float:
+    """RMS of the loudest `win_sec` window (0.25s hop).
+
+    v4.233.0: the Groq quiet-gate used the WHOLE-chunk average, so a soft
+    word inside a mostly-quiet chunk averaged out and was deleted — live
+    log 09-12: 109 quiet-drops vs 18 finals. Judge the loudest window.
+    """
+    if len(pcm) < 2:
         return 0.0
-    return float(np.sqrt(np.mean(arr * arr)))
+    arr = np.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype="<i2").astype(np.float32)
+    win = int(SAMPLE_RATE * win_sec)
+    if arr.size <= win:
+        return _rms_of(arr)
+    step = max(1, win // 4)
+    return max(_rms_of(arr[i:i + win]) for i in range(0, arr.size - win + 1, step))
 
 
 # Below this RMS the chunk is room noise / near-silence — Whisper/Groq REST
@@ -426,9 +445,10 @@ def max_buffer_for(provider):
     Groq is finals-only, so its FIRST text waits for this cap (or a silence
     pause). The app's stall watchdog reconnects at ~12s with no words — a
     12s cap + REST latency loses that race every time during continuous
-    speech (zero words, reconnect loop). 5s lands the first final at ~6s.
+    speech (zero words, reconnect loop). 5s landed the first final at ~6s;
+    v4.233.0: 2s — first text at ~3s worst case (pacing permitting).
     """
-    return 5.0 if provider == "groq" else MAX_BUFFER_SEC
+    return 2.0 if provider == "groq" else MAX_BUFFER_SEC
 
 
 async def send_error(websocket, message):
@@ -580,8 +600,12 @@ async def handle(websocket, path_arg=None):
             if not (should_final or (grew and provider != "groq")):
                 continue
             snapshot = bytes(buf)
-            if provider == "groq" and pcm_rms(snapshot) < GROQ_MIN_RMS:
+            # v4.233.0: gate on the loudest 1s window, NOT the chunk average.
+            win_rms = pcm_loudest_window_rms(snapshot) if provider == "groq" else 0.0
+            if provider == "groq" and win_rms < GROQ_MIN_RMS:
                 # Near-silence chunk: skip the POST (quota + hallucination fuel).
+                # LOG the skip — invisible drops read as "unreliable".
+                print(f"[groq] dropped quiet chunk secs={len(snapshot) / BYTES_PER_SEC:.1f} win_rms={win_rms:.0f}")
                 del buf[:len(snapshot)]
                 audio_seconds += len(snapshot) / BYTES_PER_SEC
                 last_interim_len = 0

@@ -116,7 +116,7 @@ def test_resolve_provider_key_precedence():
 
 def test_max_buffer_for():
     # Groq cap must stay well under the app's ~12s stall watchdog (v4.232.3).
-    assert server.max_buffer_for("groq") == 5.0
+    assert server.max_buffer_for("groq") == 2.0
     assert server.max_buffer_for("local") == server.MAX_BUFFER_SEC
     assert server.max_buffer_for("assemblyai") == server.MAX_BUFFER_SEC
 
@@ -151,6 +151,18 @@ def test_pcm_rms_and_gate():
     assert server.pcm_rms(loud) > server.GROQ_MIN_RMS
     quiet = (b"\x20\x00" * 16000)  # constant 32 amplitude — room noise floor
     assert server.pcm_rms(quiet) < server.GROQ_MIN_RMS
+
+
+def test_pcm_loudest_window_rms():
+    # v4.233.0: 1s soft burst (amp 700) in 4s room noise (amp 32): whole-chunk
+    # average < gate (would be dropped), loudest window > gate (kept).
+    quiet = b"\x20\x00" * (16000 * 4)
+    burst = b"\xbc\x02" * 16000  # amp 700
+    pcm = quiet[:32000] + burst + quiet[32000:]
+    assert server.pcm_rms(pcm) < server.GROQ_MIN_RMS
+    assert server.pcm_loudest_window_rms(pcm) > server.GROQ_MIN_RMS
+    assert server.pcm_loudest_window_rms(b"") == 0.0
+    assert server.pcm_loudest_window_rms(quiet) < server.GROQ_MIN_RMS
 
 
 def test_groq_pacing_wait():
@@ -213,6 +225,7 @@ if __name__ == "__main__":
     test_executor_for()
     test_language_mismatch()
     test_pcm_rms_and_gate()
+    test_pcm_loudest_window_rms()
     test_groq_pacing_wait()
     test_post_with_dns_retry()
-    print("PASS test_gateway (16 tests)")
+    print("PASS test_gateway (17 tests)")
