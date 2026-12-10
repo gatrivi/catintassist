@@ -192,3 +192,4 @@
 | 2026-12-09T20:03:38.619Z | 2884996 | v4.233.0 groq tuning |
 | 2026-12-09T21:10:30.838Z | 9ce413e | v4.233.1 groq dead-air tuning |
 | 2026-12-09T21:20:33.267Z | beff32d | v4.233.2 gateway honesty + log hygiene |
+| 2026-12-10T13:41:14.640Z | d161a57 | v4.234.0 local shadow compare |

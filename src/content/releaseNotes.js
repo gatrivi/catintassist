@@ -25,6 +25,33 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.234.1',
+    id: 'local-shadow-visible',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'La segunda fuente ahora se ve en vivo',
+      intro: 'La tira LOCAL · CROSS-CHECK muestra las últimas frases del Whisper local sobre la transcripción principal: si Groq comete un error, comparas al instante. Se puede contraer con un click.',
+      sections: [{
+        heading: 'Qué cambió',
+        bullets: [
+          'Tira superior siempre visible con el interruptor activo (últimas 3 líneas, solo texto local).',
+          'La traducción sigue solo la fuente principal — sin doble gasto.',
+        ],
+      }],
+    },
+    en: {
+      title: 'The second source is now visible live',
+      intro: 'The LOCAL · CROSS-CHECK strip shows the latest local Whisper lines above the main transcript: if Groq makes a mistake, compare instantly. Click to collapse.',
+      sections: [{
+        heading: 'What changed',
+        bullets: [
+          'Always-visible top strip with the switch on (last 3 lines, local text only).',
+          'Translation follows the main source only — no double spend.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.234.0',
     id: 'local-shadow-compare',
     highlightElementIds: ['settings-stt-source'],

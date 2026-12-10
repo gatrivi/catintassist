@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.234.1 - Local Shadow made visible: cross-check strip
+
+- **Strip (`TranscriptionBoard.js`):** with Local Shadow ON, the last 3 local rows render source-only above the primary stream — outside the scroll area, so always visible while reading; amber `LOCAL · CROSS-CHECK` header, click collapses (remembered). Two sources live side by side: when one provider errs, the other is right there.
+- **Plumbing:** shadow engine rows flush to `shadowCaptions` state (`useDeepgram.js`) → App → board prop. Primary path (captions, translation, stats) untouched; companion is source-only (no double translation spend).
+- **Tests:** connect suite asserts shadow rows publish to `shadowCaptions` but never to the board; board strip tests (shown / toggle-off hidden / collapsed+expand).
+- **Watch in prod:** toggle ON + one call — strip should show live local text beside Groq finals.
+
 ## v4.234.0 - Local Shadow compare (invisible local Whisper beside Groq)
 
 - **Shadow socket (`useDeepgram.js`):** optional second socket (`provider=local`, multi) runs beside the primary when Settings → STT source → "Local shadow compare" is ON. Own caption engine in a ref — output **never reaches the board** (ledger-shadow pattern). Opens before the recorder (WebM header rule; 3s gate timeout → shadow skips that call, primary unaffected); no auto-reconnect.

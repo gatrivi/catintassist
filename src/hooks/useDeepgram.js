@@ -277,6 +277,7 @@ export const useDeepgram = () => {
   // gate (connectionState === 'connected') lied: idle-ear sets 'connected' with
   // no recorder, so CONNECT went to start-the-call and never started audio.
   const [sttLive, setSttLiveState] = useState(false);
+  const [shadowCaptions, setShadowCaptions] = useState([]); // v4.234.1: Local Shadow rows for the cross-check strip
   const sttLiveRef = useRef(false);
   const setSttLive = useCallback((v) => {
     sttLiveRef.current = v;
@@ -528,6 +529,7 @@ export const useDeepgram = () => {
     shadowLedgerRef.current = createLedger();
     shadowEngineRef.current = createCaptionEngineState(); // v4.234.0
     shadowCtxRefsRef.current = null;
+    setShadowCaptions([]); // v4.234.1
     turnWordsBaseRef.current = 0;
     currentTurnIdRef.current = null;
     lastBubbleStartedRef.current = 0;
@@ -536,6 +538,12 @@ export const useDeepgram = () => {
       interimFlushTimerRef.current = null;
     }
     captionsHydratedRef.current = false;
+  }, []);
+
+  // v4.234.1: shadow rows → React state for the cross-check strip ONLY.
+  // (v4.234.0 stats path never touched display; primary flush is separate.)
+  const flushShadowCaptions = useCallback(() => {
+    setShadowCaptions(mergeCaptionsForUi(shadowEngineRef.current));
   }, []);
 
   const flushCaptionsToSession = useCallback(() => {
@@ -1622,7 +1630,10 @@ export const useDeepgram = () => {
                 ...(shadowCtxRefsRef.current || createReplayCtxRefs()),
               },
             });
-            if (applied) shadowEngineRef.current = applied.nextEngineState;
+            if (applied) {
+              shadowEngineRef.current = applied.nextEngineState;
+              flushShadowCaptions(); // v4.234.1: visible cross-check strip (companion only)
+            }
           } catch (err) {
             catWarn("[LocalShadow] apply error", err);
           }
@@ -3497,6 +3508,7 @@ export const useDeepgram = () => {
     reconnectStream,
     armCaptionCapture,
     captions,
+    shadowCaptions, // v4.234.1: companion stream rows (cross-check strip only)
     clearCaptions,
     sttLanguage,
     toggleLanguage,

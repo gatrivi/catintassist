@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readLocalShadowEnabled } from '../utils/sttProvider'; // v4.234.1
 import { DG_FRESH_TEXT_MS } from '../utils/dgStatus';
 
 import { useTTS } from '../hooks/useTTS';
@@ -883,6 +884,7 @@ const MemoTranslatedBubble = React.memo(TranslatedBubble, translatedBubblePropsE
 
 export const TranscriptionBoard = ({
   captions,
+  shadowCaptions = [], // v4.234.1: Local Shadow companion rows (cross-check strip)
   onClearAll,
   onReconnect,
   lastDataTime,
@@ -920,6 +922,28 @@ export const TranscriptionBoard = ({
       return [];
     }
   });
+  // v4.234.1: Local Shadow cross-check strip — second source always visible
+  // when the shadow toggle is ON (recent rows only, source-only, collapsible).
+  const [shadowOnNow, setShadowOnNow] = useState(() => readLocalShadowEnabled());
+  useEffect(() => {
+    const on = () => setShadowOnNow(readLocalShadowEnabled());
+    window.addEventListener('catint_stt_local_shadow_changed', on);
+    return () => window.removeEventListener('catint_stt_local_shadow_changed', on);
+  }, []);
+  const [shadowStripCollapsed, setShadowStripCollapsed] = useState(() => {
+    try { return localStorage.getItem('catint_local_strip_collapsed_v1') === '1'; } catch { return false; }
+  });
+  const toggleShadowStrip = useCallback(() => {
+    setShadowStripCollapsed((v) => {
+      const nv = !v;
+      try { localStorage.setItem('catint_local_strip_collapsed_v1', nv ? '1' : '0'); } catch {}
+      return nv;
+    });
+  }, []);
+  const shadowRecent = useMemo(
+    () => (shadowCaptions || []).filter((c) => c?.text?.trim()).slice(-3),
+    [shadowCaptions],
+  );
   const [translationBumps, setTranslationBumps] = useState({});
   const [newcomerSessionHidden, setNewcomerSessionHidden] = useState(false);
   const [languagePair, setLanguagePair] = useState(loadLanguagePair);
@@ -1598,6 +1622,30 @@ export const TranscriptionBoard = ({
                 );
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* v4.234.1: cross-check strip — OUTSIDE the scroll area so it never
+          scrolls away while reading the primary stream below. */}
+      {shadowOnNow && (
+        <div className="local-shadow-strip" style={{ flexShrink: 0, borderBottom: '1px solid rgba(245, 158, 11, 0.45)', padding: '0.3rem 0.6rem 0.45rem' }}>
+          <button
+            type="button"
+            onClick={toggleShadowStrip}
+            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.62rem', fontWeight: 900, letterSpacing: '0.06em', color: '#f59e0b' }}
+            title={shadowStripCollapsed ? 'Show local cross-check' : 'Hide local cross-check'}
+          >
+            LOCAL · CROSS-CHECK {shadowStripCollapsed ? '▸' : '▾'}
+          </button>
+          {!shadowStripCollapsed && (
+            shadowRecent.length > 0 ? shadowRecent.map((cap) => (
+              <div key={`shadow-${cap.id}`} className="bubble-col bubble-col-source" style={{ textAlign: shouldReverseBubble(cap.lang, languagePair) ? 'right' : 'left', padding: '0.2rem 0 0' }}>
+                <div className="bubble-line" style={{ color: '#fbbf24' }}>{cap.text}</div>
+              </div>
+            )) : (
+              <div style={{ fontSize: '0.72rem', color: 'rgba(251, 191, 36, 0.55)', paddingTop: '0.2rem' }}>waiting for local text…</div>
+            )
           )}
         </div>
       )}

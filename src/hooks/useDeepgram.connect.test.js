@@ -740,6 +740,8 @@ describe('Local Shadow compare (v4.234.0)', () => {
     const snap = window.__CAT_LOCAL_SHADOW();
     expect(snap.stats.finals).toBe(1);
     expect(snap.shadowSamples).toContain('hello from local shadow');
+    // v4.234.1: shadow rows also publish to shadowCaptions (cross-check strip).
+    expect((result.current.shadowCaptions || []).map((c) => c.text).join(' ')).toContain('hello from local shadow');
 
     // Recorder fan-out reaches the shadow socket too.
     const rec = FakeRecorder.instances[FakeRecorder.instances.length - 1];
