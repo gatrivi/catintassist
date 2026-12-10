@@ -6523,6 +6523,23 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   grid-row: 1;
 }
 
+/* v4.235.0: Local Shadow rows in the merged stream — amber edge + rail tag */
+.translated-bubble-row.is-local-row {
+  border-left: 3px solid #f59e0b;
+  padding-left: 0.25rem;
+}
+.bubble-provider-tag {
+  font-size: 0.55rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+  margin-bottom: 0.15rem;
+}
+.bubble-provider-tag.is-local {
+  color: #f59e0b;
+}
+
 .bubble-col {
   min-width: 0;
 }

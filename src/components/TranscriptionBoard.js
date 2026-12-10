@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { readLocalShadowEnabled } from '../utils/sttProvider'; // v4.234.1
 import { DG_FRESH_TEXT_MS } from '../utils/dgStatus';
 
 import { useTTS } from '../hooks/useTTS';
@@ -624,6 +623,7 @@ export const TranslatedBubble = ({
   continuityKey = '',
   prevText = '', // v4.152.0: previous bubble's text (cross-message repeat dimming)
   prevTranslationText = '', // previous bubble's translation, same purpose
+  provider = null, // v4.235.0: 'local' | primary provider — rail tag
 }) => {
   const { translationMood } = useSession();
   const { text: displaySourceText, negated: negationGaps } = useMemo(() => {
@@ -732,7 +732,7 @@ export const TranslatedBubble = ({
   const useStableLiveSource = !isFinal;
 
   return (
-    <div className={`translated-bubble-row${reverse ? ' is-reverse' : ''}${userCorrected || userTranslationOverride ? ' is-user-corrected' : ''}${useStableLiveSource ? ' is-live-source' : ' is-sealed-source'}`}>
+    <div className={`translated-bubble-row${reverse ? ' is-reverse' : ''}${userCorrected || userTranslationOverride ? ' is-user-corrected' : ''}${useStableLiveSource ? ' is-live-source' : ' is-sealed-source'}${provider === 'local' ? ' is-local-row' : ''}`}>
       <div
         className={`bubble-col bubble-col-source${showEdit ? ' bubble-col--editable' : ''}`}
         style={{ textAlign: reverse ? 'right' : 'left', position: 'relative' }}
@@ -791,6 +791,12 @@ export const TranslatedBubble = ({
             {reverse ? '←' : '→'} ↻
           </button>
         ) : (
+          <>
+          {provider && (
+            <div className={`bubble-provider-tag${provider === 'local' ? ' is-local' : ''}`} title={provider === 'local' ? 'Local Whisper (companion)' : `Primary: ${provider}`}>
+              {provider === 'local' ? 'LOCAL' : String(provider).toUpperCase()}
+            </div>
+          )}
           <BubbleRail
             engineStatus={engineStatus}
             turnWordCount={turnWordCount}
@@ -802,6 +808,7 @@ export const TranslatedBubble = ({
             negationGaps={negationGuardOn ? negationGaps : []}
             translationSurplusInfo={translationSurplusInfo}
           />
+          </>
         )}
       </div>
 
@@ -878,13 +885,13 @@ const translatedBubblePropsEqual = (prev, next) =>
   prev.negationGuardOn === next.negationGuardOn && // v4.156.0
   prev.continuityKey === next.continuityKey &&
   prev.languagePair?.left === next.languagePair?.left &&
-  prev.languagePair?.right === next.languagePair?.right;
+  prev.languagePair?.right === next.languagePair?.right &&
+  prev.provider === next.provider; // v4.235.0
 
 const MemoTranslatedBubble = React.memo(TranslatedBubble, translatedBubblePropsEqual);
 
 export const TranscriptionBoard = ({
   captions,
-  shadowCaptions = [], // v4.234.1: Local Shadow companion rows (cross-check strip)
   onClearAll,
   onReconnect,
   lastDataTime,
@@ -922,28 +929,7 @@ export const TranscriptionBoard = ({
       return [];
     }
   });
-  // v4.234.1: Local Shadow cross-check strip — second source always visible
-  // when the shadow toggle is ON (recent rows only, source-only, collapsible).
-  const [shadowOnNow, setShadowOnNow] = useState(() => readLocalShadowEnabled());
-  useEffect(() => {
-    const on = () => setShadowOnNow(readLocalShadowEnabled());
-    window.addEventListener('catint_stt_local_shadow_changed', on);
-    return () => window.removeEventListener('catint_stt_local_shadow_changed', on);
-  }, []);
-  const [shadowStripCollapsed, setShadowStripCollapsed] = useState(() => {
-    try { return localStorage.getItem('catint_local_strip_collapsed_v1') === '1'; } catch { return false; }
-  });
-  const toggleShadowStrip = useCallback(() => {
-    setShadowStripCollapsed((v) => {
-      const nv = !v;
-      try { localStorage.setItem('catint_local_strip_collapsed_v1', nv ? '1' : '0'); } catch {}
-      return nv;
-    });
-  }, []);
-  const shadowRecent = useMemo(
-    () => (shadowCaptions || []).filter((c) => c?.text?.trim()).slice(-3),
-    [shadowCaptions],
-  );
+  // v4.235.0: no strip — shadow rows merge into the main stream (see captions).
   const [translationBumps, setTranslationBumps] = useState({});
   const [newcomerSessionHidden, setNewcomerSessionHidden] = useState(false);
   const [languagePair, setLanguagePair] = useState(loadLanguagePair);
@@ -1626,30 +1612,6 @@ export const TranscriptionBoard = ({
         </div>
       )}
 
-      {/* v4.234.1: cross-check strip — OUTSIDE the scroll area so it never
-          scrolls away while reading the primary stream below. */}
-      {shadowOnNow && (
-        <div className="local-shadow-strip" style={{ flexShrink: 0, borderBottom: '1px solid rgba(245, 158, 11, 0.45)', padding: '0.3rem 0.6rem 0.45rem' }}>
-          <button
-            type="button"
-            onClick={toggleShadowStrip}
-            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.62rem', fontWeight: 900, letterSpacing: '0.06em', color: '#f59e0b' }}
-            title={shadowStripCollapsed ? 'Show local cross-check' : 'Hide local cross-check'}
-          >
-            LOCAL · CROSS-CHECK {shadowStripCollapsed ? '▸' : '▾'}
-          </button>
-          {!shadowStripCollapsed && (
-            shadowRecent.length > 0 ? shadowRecent.map((cap) => (
-              <div key={`shadow-${cap.id}`} className="bubble-col bubble-col-source" style={{ textAlign: shouldReverseBubble(cap.lang, languagePair) ? 'right' : 'left', padding: '0.2rem 0 0' }}>
-                <div className="bubble-line" style={{ color: '#fbbf24' }}>{cap.text}</div>
-              </div>
-            )) : (
-              <div style={{ fontSize: '0.72rem', color: 'rgba(251, 191, 36, 0.55)', paddingTop: '0.2rem' }}>waiting for local text…</div>
-            )
-          )}
-        </div>
-      )}
-
       <div 
         className="scroll-area"
         id="transcript-pane"
@@ -1822,7 +1784,7 @@ export const TranscriptionBoard = ({
               
               <div style={{ maxHeight: isLongBubble && !isExpanded ? '5.5rem' : 'none', overflow: isLongBubble && !isExpanded ? 'hidden' : 'visible', transition: 'max-height 0.3s ease' }}>
                 <MemoTranslatedBubble 
-                  id={cap.id} text={cap.text} lang={cap.lang} playTTS={playTTS} stopTTS={stopTTS} playingUrl={playingUrl} prefetchTTS={prefetchTTS} 
+                  id={cap.id} text={cap.text} lang={cap.lang} playTTS={playTTS} stopTTS={stopTTS} playingUrl={playingUrl} prefetchTTS={prefetchTTS} provider={cap.provider || null} 
                   reverse={shouldReverseBubble(cap.lang, languagePair)} ttsMode={ttsMode} turnWordCount={turnWordCount} showTurnWordCount={showTurnWordCount} shouldPrefetch={i >= captions.length - 3} 
                   isPinned={false} onTogglePin={() => togglePin(cap)}
                   forceTranslateKey={translationBumps[cap.id] ?? 0}

@@ -125,40 +125,19 @@ describe('sticky bottom behaviour (v4.145.0)', () => {
   });
 });
 
-describe('Local Shadow cross-check strip (v4.234.1)', () => {
-  const shadowBoard = (shadowCaptions) => (
-    <TranscriptionBoard captions={[cap('a', 'primary words')]} shadowCaptions={shadowCaptions} />
-  );
-
-  beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem('catint_stt_local_shadow_v1', '1');
-  });
-
-  test('shows recent local rows above the primary stream when the toggle is ON', () => {
-    render(shadowBoard([
-      { id: 's1', text: 'local first words', lang: 'en', isFinal: true },
-      { id: 's2', text: 'local second words', lang: 'en', isFinal: true },
-    ]));
-    expect(screen.getByText(/LOCAL · CROSS-CHECK/)).toBeInTheDocument();
-    expect(screen.getByText('local first words')).toBeInTheDocument();
-    expect(screen.getByText('local second words')).toBeInTheDocument();
-    expect(screen.getByText('primary words')).toBeInTheDocument();
-  });
-
-  test('toggle OFF hides the strip entirely', () => {
-    localStorage.setItem('catint_stt_local_shadow_v1', '0');
-    render(shadowBoard([{ id: 's1', text: 'local hidden words', lang: 'en', isFinal: true }]));
-    expect(screen.queryByText(/LOCAL · CROSS-CHECK/)).toBeNull();
-    expect(screen.queryByText('local hidden words')).toBeNull();
-  });
-
-  test('collapsed strip hides rows but keeps the header; click expands', () => {
-    localStorage.setItem('catint_local_strip_collapsed_v1', '1');
-    render(shadowBoard([{ id: 's1', text: 'local collapsed words', lang: 'en', isFinal: true }]));
-    expect(screen.getByText(/LOCAL · CROSS-CHECK/)).toBeInTheDocument();
-    expect(screen.queryByText('local collapsed words')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /LOCAL · CROSS-CHECK/ }));
-    expect(screen.getByText('local collapsed words')).toBeInTheDocument();
+describe('Merged dual stream tags (v4.235.0)', () => {
+  test('local and primary rows render with provider chips', () => {
+    render(
+      <TranscriptionBoard
+        captions={[
+          { id: 'local:s1', text: 'local version words', lang: 'en', isFinal: true, provider: 'local' },
+          { id: 'g1', text: 'groq version words', lang: 'en', isFinal: true, provider: 'groq' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('LOCAL')).toBeInTheDocument();
+    expect(screen.getByText('GROQ')).toBeInTheDocument();
+    expect(screen.getByText('local version words')).toBeInTheDocument();
+    expect(screen.getByText('groq version words')).toBeInTheDocument();
   });
 });

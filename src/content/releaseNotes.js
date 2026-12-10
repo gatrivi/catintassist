@@ -25,6 +25,33 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.235.0',
+    id: 'dual-transcription-merged',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Dos transcripciones juntas, siempre',
+      intro: 'Con Local Shadow activo, cada mensaje aparece dos veces seguidas en la misma lista: primero la versión local, luego la de Groq, etiquetadas. Ambas se guardan. Si una fuente se equivoca, la otra está justo al lado.',
+      sections: [{
+        heading: 'Qué cambió',
+        bullets: [
+          'Etiqueta LOCAL (borde ámbar) o GROQ en el riel de cada burbuja.',
+          'Ambas transcripciones se traducen y se guardan en la llamada.',
+        ],
+      }],
+    },
+    en: {
+      title: 'Two transcriptions together, always',
+      intro: 'With Local Shadow on, every message appears twice in a row in the same list: the local version first, then Groq\u2019s, tagged. Both are saved. If one source errs, the other is right beside it.',
+      sections: [{
+        heading: 'What changed',
+        bullets: [
+          'LOCAL (amber edge) or GROQ tag in each bubble\u2019s rail.',
+          'Both transcriptions are translated and saved with the call.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.234.1',
     id: 'local-shadow-visible',
     highlightElementIds: ['settings-stt-source'],

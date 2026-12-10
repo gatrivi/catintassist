@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.235.0 - Dual transcription merged: both sources interleaved, both saved
+
+- **One stream, two sources (`useDeepgram.js`):** with Local Shadow ON, primary + local rows merge into a single chronological list (first-seen order: local drafts during speech, API finals at pause → consecutive bubble pairs). The v4.234.1 strip is gone. Both streams **persist** (merged flush) and both translate.
+- **Tags (`TranscriptionBoard.js`, `index.css`):** rail chip per bubble (`LOCAL` amber / primary provider), amber left edge on local rows. Local row ids namespaced `local:…`; ✎ corrections on local rows route to the shadow engine.
+- **Why:** Groq alone proved unreliable mid-call; the operator needs the other version adjacent at a glance, not behind a toggle or a 3-row strip.
+- **Tests:** connect suite (merged order, provider tags, namespaced ids, primary intact); board chip render.
+
 ## v4.234.1 - Local Shadow made visible: cross-check strip
 
 - **Strip (`TranscriptionBoard.js`):** with Local Shadow ON, the last 3 local rows render source-only above the primary stream — outside the scroll area, so always visible while reading; amber `LOCAL · CROSS-CHECK` header, click collapses (remembered). Two sources live side by side: when one provider errs, the other is right there.

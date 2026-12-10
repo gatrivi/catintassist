@@ -277,7 +277,7 @@ export const useDeepgram = () => {
   // gate (connectionState === 'connected') lied: idle-ear sets 'connected' with
   // no recorder, so CONNECT went to start-the-call and never started audio.
   const [sttLive, setSttLiveState] = useState(false);
-  const [shadowCaptions, setShadowCaptions] = useState([]); // v4.234.1: Local Shadow rows for the cross-check strip
+  // v4.235.0: shadow rows merge into the main captions at flush (no separate state).
   const sttLiveRef = useRef(false);
   const setSttLive = useCallback((v) => {
     sttLiveRef.current = v;
@@ -306,6 +306,9 @@ export const useDeepgram = () => {
   const shadowStatsRef = useRef(null); // {connectAt, openedAt, firstTextAt, primaryFirstTextAt, finals, interims, words, errors, samples[], skipped, logged}
   const shadowDeadlineRef = useRef(0);
   const shadowGateTimerRef = useRef(null);
+  // v4.235.0: merged-stream ordering — first-seen seq per row (provider:id).
+  const mergedSeqRef = useRef({ seq: 0, seen: new Map() });
+  const primaryProviderRef = useRef('deepgram'); // v4.235.0: row provider tag source
   const interimFlushTimerRef = useRef(null);
   const lastInterimAtRef = useRef(0);
   const lastAudioProgressAtRef = useRef(0);
@@ -529,7 +532,7 @@ export const useDeepgram = () => {
     shadowLedgerRef.current = createLedger();
     shadowEngineRef.current = createCaptionEngineState(); // v4.234.0
     shadowCtxRefsRef.current = null;
-    setShadowCaptions([]); // v4.234.1
+    mergedSeqRef.current = { seq: 0, seen: new Map() }; // v4.235.0
     turnWordsBaseRef.current = 0;
     currentTurnIdRef.current = null;
     lastBubbleStartedRef.current = 0;
@@ -540,14 +543,24 @@ export const useDeepgram = () => {
     captionsHydratedRef.current = false;
   }, []);
 
-  // v4.234.1: shadow rows → React state for the cross-check strip ONLY.
-  // (v4.234.0 stats path never touched display; primary flush is separate.)
-  const flushShadowCaptions = useCallback(() => {
-    setShadowCaptions(mergeCaptionsForUi(shadowEngineRef.current));
-  }, []);
+  // v4.235.0: shadow flush merged into flushCaptionsToSession below (single stream).
 
   const flushCaptionsToSession = useCallback(() => {
-    const next = mergeCaptionsForUi(captionEngineRef.current);
+    // v4.235.0: ONE merged stream — primary + Local Shadow rows interleaved
+    // by first-seen order (local drafts during speech, API/python finals at
+    // pause land as consecutive bubbles). Both persist. Shadow rows are
+    // id-namespaced (local:…) + provider-tagged so pins/corrections routing
+    // never collides with primary rows.
+    const primaryRows = mergeCaptionsForUi(captionEngineRef.current).map((r) => ({ ...r, provider: r.provider || primaryProviderRef.current || 'deepgram' }));
+    const shadowRows = mergeCaptionsForUi(shadowEngineRef.current).map((r) => ({ ...r, id: `local:${r.id}`, provider: 'local' }));
+    const seen = mergedSeqRef.current;
+    const withSeq = [...primaryRows, ...shadowRows].map((r) => {
+      const key = `${r.provider}:${r.id}`;
+      if (!seen.seen.has(key)) seen.seen.set(key, seen.seq++);
+      return { r, seq: seen.seen.get(key) };
+    });
+    withSeq.sort((x, y) => x.seq - y.seq);
+    const next = withSeq.map((x) => x.r);
 
     updateCaptions((prev) => {
       if (captionsSnapshotEqual(prev, next)) return prev;
@@ -578,7 +591,13 @@ export const useDeepgram = () => {
   useEffect(() => {
     const onPatch = (e) => {
       const { id, patch } = e?.detail || {};
-      captionEngineRef.current = patchEngineCaption(captionEngineRef.current, id, patch);
+      // v4.235.0: local rows (ids namespaced at flush) patch the shadow engine.
+      if (typeof id === 'string' && id.startsWith('local:')) {
+        shadowEngineRef.current = patchEngineCaption(shadowEngineRef.current, id.slice('local:'.length), patch);
+        flushCaptionsToSession();
+      } else {
+        captionEngineRef.current = patchEngineCaption(captionEngineRef.current, id, patch);
+      }
     };
     window.addEventListener(CAPTION_PATCH_EVENT, onPatch);
     return () => window.removeEventListener(CAPTION_PATCH_EVENT, onPatch);
@@ -1632,7 +1651,7 @@ export const useDeepgram = () => {
             });
             if (applied) {
               shadowEngineRef.current = applied.nextEngineState;
-              flushShadowCaptions(); // v4.234.1: visible cross-check strip (companion only)
+              flushCaptionsToSession(); // v4.235.0: merged stream (local row lands beside primary)
             }
           } catch (err) {
             catWarn("[LocalShadow] apply error", err);
@@ -1651,6 +1670,7 @@ export const useDeepgram = () => {
         const sttBias = { ...readSttBias(), utteranceEnd: readTurnEndSwitch() };
         utteranceEndArmedRef.current[lang] = sttBias.utteranceEnd; // what THIS socket was opened with
         const provider = readSttProvider(); // v4.232.0: deepgram | local | groq | assemblyai
+        primaryProviderRef.current = provider; // v4.235.0: row provider tag at flush
         const ws = buildProviderSocket(lang, sttLatencyModeRef.current, sttBias);
         catLog("[Deepgram:open] OPENING SOCKET", { lang, socketSide, url: ws.url, sttBias, provider });
         const sk = socketSide === "En" ? "socketEn" : "socketEs";
@@ -3508,7 +3528,6 @@ export const useDeepgram = () => {
     reconnectStream,
     armCaptionCapture,
     captions,
-    shadowCaptions, // v4.234.1: companion stream rows (cross-check strip only)
     clearCaptions,
     sttLanguage,
     toggleLanguage,

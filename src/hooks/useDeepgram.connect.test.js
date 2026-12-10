@@ -719,7 +719,7 @@ describe('Local Shadow compare (v4.234.0)', () => {
       })
       .join(' ');
 
-  it('opens a provider=local companion; its text never reaches the board', async () => {
+  it('opens a provider=local companion merged beside primary (v4.235.0)', async () => {
     mockSession.updateCaptions.mockClear();
     mockSession.isActive = true; // capture gate reads isActive via ref synced at mount
     localStorage.setItem('catint_stt_local_shadow_v1', '1');
@@ -734,23 +734,30 @@ describe('Local Shadow compare (v4.234.0)', () => {
     expect(fresh.length).toBe(groqs.length + 1);
     expect(result.current.sttLive).toBe(true);
 
-    // Shadow transcript lands in the shadow engine only.
+    // v4.235.0: shadow transcript lands in the SAME merged stream.
     await act(async () => { locals[0].deliverTranscript('hello from local shadow'); });
-    expect(shownTexts()).not.toContain('hello from local shadow');
+    expect(shownTexts()).toContain('hello from local shadow');
     const snap = window.__CAT_LOCAL_SHADOW();
     expect(snap.stats.finals).toBe(1);
     expect(snap.shadowSamples).toContain('hello from local shadow');
-    // v4.234.1: shadow rows also publish to shadowCaptions (cross-check strip).
-    expect((result.current.shadowCaptions || []).map((c) => c.text).join(' ')).toContain('hello from local shadow');
+    // (merged-stream assertions below, after the primary lands)
 
     // Recorder fan-out reaches the shadow socket too.
     const rec = FakeRecorder.instances[FakeRecorder.instances.length - 1];
     await act(async () => { rec.emitChunk(); });
     expect(locals[0].sent.length).toBeGreaterThan(0);
 
-    // Primary transcript DOES reach the board.
+    // Primary transcript lands right after the local one (consecutive pair).
     await act(async () => { groqs[0].deliverTranscript('hello from groq primary'); });
-    expect(shownTexts()).toContain('hello from groq primary');
+    const shown = shownTexts();
+    expect(shown).toContain('hello from groq primary');
+    expect(shown.indexOf('hello from local shadow')).toBeLessThan(shown.indexOf('hello from groq primary'));
+    const rows = mockSession.updateCaptions.mock.calls.flatMap(([fn]) => { try { return typeof fn === 'function' ? fn([]) || [] : []; } catch (_) { return []; } });
+    const localRow = rows.find((r) => r.text?.includes('local shadow'));
+    const groqRow = rows.find((r) => r.text?.includes('groq primary'));
+    expect(localRow.provider).toBe('local');
+    expect(localRow.id).toMatch(/^local:/);
+    expect(groqRow.provider).toBe('groq');
   });
 
   it('with the switch off there is no companion socket', async () => {

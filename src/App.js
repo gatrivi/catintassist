@@ -77,7 +77,6 @@ const Dashboard = () => {
     reconnectStream,
     armCaptionCapture,
     captions,
-    shadowCaptions, // v4.234.1
     clearCaptions,
     sttLanguage,
     toggleLanguage,
@@ -1147,7 +1146,6 @@ const Dashboard = () => {
             {/* v4.193.0: hold study overlay removed — it popped up mid-call on short pauses. Hold = header H only. */}
             <TranscriptionBoard
               captions={captions}
-              shadowCaptions={shadowCaptions}
               isActive={isActive}
               isBreakActive={isBreakActive}
               connectionState={connectionState}
