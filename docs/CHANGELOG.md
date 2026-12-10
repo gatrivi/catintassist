@@ -2,6 +2,12 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.235.2 - Session notes: ready-to-type on app focus + expand over sound greetings
+
+- **Auto-focus (`NotePad.js`):** when the app window regains focus (window `focus` + `visibilitychange`), session notes takes the keyboard — in 0 ms. Conditional: never steals focus from a field you are already typing in (any input/textarea/select/contenteditable); harmless when notes are closed. No select-all (would destroy existing notes on first keystroke).
+- **Expand (remembered toggle `catint_notes_expanded_v1`, App.js + NotePad):** `expand` in the Session Notes header renders notes in the sound-greetings space — soundboard dock (`OnCallSoundboardStrip` / `soundboard-dock`) is not rendered while on; `shrink` restores. Works off-call + in-call, remembered across calls. Sound greetings are simply hidden, not unmounted per call; nothing else changes.
+- **Tests:** `NotePad.test.js` (focus return, never-steal, expand toggle); full jest + build.
+
 ## v4.235.1 - Settings drawer no longer closes on text selection; navigation + Groq fixes
 
 - **Settings backdrop (`SettingsPanel.js`):** backdrop click-to-close now requires press AND release on the backdrop, no active text selection; a selection drag starting inside the panel (e.g. selecting the "key saved" text) can no longer close it. Tests added. Also discovered: actual panel name is Settings → Speech → **Deepgram** → inside, the small "STT source" row; key fields are for Groq/AssemblyAI keys.

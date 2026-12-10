@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.235.2',
+    id: 'notes-autofocus-expand',
+    highlightElementIds: [],
+    es: {
+      title: 'Session Notes listo para escribir + puede ocupar sound greetings',
+      intro: 'Al volver a la app, session notes queda listo para escribir al instante (nunca roba el cursor de otro campo). El botón expand hace que session notes ocupe el espacio de sound greetings; shrink lo restaura.',
+      sections: [{ heading: 'Qué cambió', bullets: ['Auto-foco al seleccionar la ventana.', 'Toggle expand/shrink en el encabezado; se recuerda.'] }],
+    },
+    en: {
+      title: 'Session notes ready to type + can take sound greetings\' space',
+      intro: 'Returning to the app puts session notes ready to type instantly (it never steals focus from a field you are in). The expand button lets session notes take sound greetings\' space; shrink restores it.',
+      sections: [{ heading: 'What changed', bullets: ['Auto-focus when the window is selected.', 'Expand/shrink toggle in the header; remembered.'] }],
+    },
+  },
+  {
     version: '4.235.1',
     id: 'settings-backdrop-select-safe',
     highlightElementIds: [],

@@ -197,3 +197,4 @@
 | 2026-12-10T15:30:52.035Z | e91be19 | v4.235.0 dual merged stream |
 | 2026-12-10T15:59:46.656Z | 913b1d1 | docs local model eval |
 | 2026-12-10T16:10:15.464Z | 121027c | docs whisper.cpp probe blocked |
+| 2026-12-10T18:27:44.170Z | 938603a | v4.235.1 settings backdrop selection safe |

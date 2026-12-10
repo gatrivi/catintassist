@@ -854,13 +854,26 @@ const Dashboard = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // v4.235.2: remembered toggle — session notes takes the sound greetings' place.
+  const NOTES_EXPANDED_KEY = 'catint_notes_expanded_v1';
+  const [notesExpand, setNotesExpand] = useState(() => {
+    try { return localStorage.getItem(NOTES_EXPANDED_KEY) === '1'; } catch { return false; }
+  });
+  const toggleNotesExpand = useCallback(() => {
+    setNotesExpand((v) => {
+      const nv = !v;
+      try { localStorage.setItem(NOTES_EXPANDED_KEY, nv ? '1' : '0'); } catch {}
+      return nv;
+    });
+  }, []);
+
   const renderNotesPanel = (withSoundboardDock = false) => {
     if (!isNotesOpen) return null;
     return (
       <div className="tools-column notes-open">
         {/* v4.110.0: greetings dock above session notes — in-call too.
-            Notes only need ~half the column. */}
-        {withSoundboardDock && (
+            v4.235.2: session notes can claim the greetings' space (remembered toggle). */}
+        {withSoundboardDock && !notesExpand && (
           <div className="glass-panel tools-soundboard-dock" data-guide="soundboard-dock" id="soundboard-dock">
             <OnCallSoundboardStrip micTestMode={micTestMode} collapsed={false} onOpenGreetingEditor={isActive ? null : onOpenGreetingEditor} />
           </div>
@@ -885,7 +898,7 @@ const Dashboard = () => {
           ) : (
             <>
               {(!isActive || !callFocusMode) && <DictionaryTool />}
-              <NotePad />
+              <NotePad expanded={notesExpand} onToggleExpand={toggleNotesExpand} />
             </>
           )}
         </div>
