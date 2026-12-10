@@ -196,3 +196,4 @@
 | 2026-12-10T14:26:36.840Z | 4c5675e | v4.234.1 local shadow visible strip |
 | 2026-12-10T15:30:52.035Z | e91be19 | v4.235.0 dual merged stream |
 | 2026-12-10T15:59:46.656Z | 913b1d1 | docs local model eval |
+| 2026-12-10T16:10:15.464Z | 121027c | docs whisper.cpp probe blocked |

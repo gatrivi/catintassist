@@ -326,6 +326,11 @@ const [localShadow, setLocalShadowState] = useState(readLocalShadowEnabled); // 
     };
   }, []);
 
+  // v4.235.1: backdrop click-to-close must NOT fire when the press started
+  // inside the panel (releasing after a text selection must not close), and
+  // must require press+release on the backdrop, and no active selection.
+  const backdropPressRef = React.useRef(false);
+
   if (!open) return null;
 
   const deepgramPrompt = section === 'deepgram'
@@ -342,8 +347,16 @@ const [localShadow, setLocalShadowState] = useState(readLocalShadowEnabled); // 
         display: 'flex',
         justifyContent: 'flex-end',
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      onMouseDown={(e) => {
+        backdropPressRef.current = e.target === e.currentTarget;
+      }}
+      onMouseUp={(e) => {
+        const pressedOnBackdrop = backdropPressRef.current;
+        backdropPressRef.current = false;
+        if (!pressedOnBackdrop || e.target !== e.currentTarget) return;
+        const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+        if (sel && !sel.isCollapsed) return; // selecting text must not close
+        onClose();
       }}
     >
       <div

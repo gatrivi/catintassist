@@ -2,6 +2,11 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.235.1 - Settings drawer no longer closes on text selection; navigation + Groq fixes
+
+- **Settings backdrop (`SettingsPanel.js`):** backdrop click-to-close now requires press AND release on the backdrop, no active text selection; a selection drag starting inside the panel (e.g. selecting the "key saved" text) can no longer close it. Tests added. Also discovered: actual panel name is Settings → Speech → **Deepgram** → inside, the small "STT source" row; key fields are for Groq/AssemblyAI keys.
+- (Rides along from v4.233–4.235 testing: Groq reliability fixes.)
+
 ## v4.235.0 - Dual transcription merged: both sources interleaved, both saved
 
 - **One stream, two sources (`useDeepgram.js`):** with Local Shadow ON, primary + local rows merge into a single chronological list (first-seen order: local drafts during speech, API finals at pause → consecutive bubble pairs). The v4.234.1 strip is gone. Both streams **persist** (merged flush) and both translate.

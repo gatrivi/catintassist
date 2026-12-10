@@ -300,3 +300,48 @@ describe('SettingsPanel -> navigation (v4.161.0)', () => {
     window.removeEventListener('cat_open_greeting_editor', editor);
   });
 });
+
+describe('backdrop click-to-close (v4.235.1)', () => {
+  const backdropOf = (container) => container.firstChild; // fixed overlay root
+  const panelInside = (container) => container.firstChild.firstChild;
+
+  test('press + release on backdrop with no selection closes', () => {
+    const onClose = jest.fn();
+    const { container } = render(<SettingsPanel open onClose={onClose} />);
+    const backdrop = backdropOf(container);
+    fireEvent.mouseDown(backdrop, { clientX: 5, clientY: 5 });
+    fireEvent.mouseUp(backdrop, { clientX: 5, clientY: 5 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('press INSIDE + release on backdrop does not close (text selection drag-out)', () => {
+    const onClose = jest.fn();
+    const { container } = render(<SettingsPanel open onClose={onClose} />);
+    fireEvent.mouseDown(panelInside(container));
+    fireEvent.mouseUp(backdropOf(container));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test('release on backdrop with an active selection does not close', () => {
+    const onClose = jest.fn();
+    const { container } = render(<SettingsPanel open onClose={onClose} />);
+    const backdrop = backdropOf(container);
+    const getSel = window.getSelection;
+    window.getSelection = () => ({ isCollapsed: false });
+    try {
+      fireEvent.mouseDown(backdrop);
+      fireEvent.mouseUp(backdrop);
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      window.getSelection = getSel;
+    }
+  });
+
+  test('click inside the panel does not close', () => {
+    const onClose = jest.fn();
+    const { container } = render(<SettingsPanel open onClose={onClose} />);
+    fireEvent.mouseDown(panelInside(container));
+    fireEvent.mouseUp(panelInside(container));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

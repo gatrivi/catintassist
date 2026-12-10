@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.235.1',
+    id: 'settings-backdrop-select-safe',
+    highlightElementIds: [],
+    es: {
+      title: 'Settings ya no se cierra al seleccionar texto',
+      intro: 'Antes, seleccionar texto dentro del panel podía cerrarlo al soltar el mouse afuera. Ahora el panel solo se cierra si pulsas Y sueltas en el fondo, sin nada seleccionado.',
+      sections: [{ heading: 'Qué cambió', bullets: ['Click en el fondo todavía cierra; seleccionar texto nunca.'] }],
+    },
+    en: {
+      title: 'Settings no longer closes when selecting text',
+      intro: 'Selecting text inside the panel could close it when you released the mouse outside. Now the panel closes only if you press AND release on the backdrop, with nothing selected.',
+      sections: [{ heading: 'What changed', bullets: ['Click on backdrop still closes; text selection never does.'] }],
+    },
+  },
+  {
     version: '4.235.0',
     id: 'dual-transcription-merged',
     highlightElementIds: ['settings-stt-source'],
