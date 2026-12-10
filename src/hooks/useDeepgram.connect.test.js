@@ -710,3 +710,51 @@ describe('CONNECT never gets stuck in DG disconnected (v4.224.0)', () => {
     expect(result.current.connectionMessage).toMatch(/ended/i);
   });
 });
+
+describe('Local Shadow compare (v4.234.0)', () => {
+  const shownTexts = () =>
+    mockSession.updateCaptions.mock.calls
+      .flatMap(([fn]) => {
+        try { return (typeof fn === 'function' ? fn([]) || [] : []).map((r) => r.text || ''); } catch (_) { return []; }
+      })
+      .join(' ');
+
+  it('opens a provider=local companion; its text never reaches the board', async () => {
+    mockSession.updateCaptions.mockClear();
+    mockSession.isActive = true; // capture gate reads isActive via ref synced at mount
+    localStorage.setItem('catint_stt_local_shadow_v1', '1');
+    localStorage.setItem('catint_stt_provider_v1', 'groq');
+    const { result } = renderHook(() => useDeepgram());
+    const { fresh } = await pressAndOpen(result);
+
+    const locals = fresh.filter((s) => s.url.includes('provider=local'));
+    const groqs = fresh.filter((s) => s.url.includes('provider=groq'));
+    expect(locals).toHaveLength(1);
+    expect(groqs.length).toBeGreaterThanOrEqual(1);
+    expect(fresh.length).toBe(groqs.length + 1);
+    expect(result.current.sttLive).toBe(true);
+
+    // Shadow transcript lands in the shadow engine only.
+    await act(async () => { locals[0].deliverTranscript('hello from local shadow'); });
+    expect(shownTexts()).not.toContain('hello from local shadow');
+    const snap = window.__CAT_LOCAL_SHADOW();
+    expect(snap.stats.finals).toBe(1);
+    expect(snap.shadowSamples).toContain('hello from local shadow');
+
+    // Recorder fan-out reaches the shadow socket too.
+    const rec = FakeRecorder.instances[FakeRecorder.instances.length - 1];
+    await act(async () => { rec.emitChunk(); });
+    expect(locals[0].sent.length).toBeGreaterThan(0);
+
+    // Primary transcript DOES reach the board.
+    await act(async () => { groqs[0].deliverTranscript('hello from groq primary'); });
+    expect(shownTexts()).toContain('hello from groq primary');
+  });
+
+  it('with the switch off there is no companion socket', async () => {
+    localStorage.setItem('catint_stt_provider_v1', 'groq');
+    const { result } = renderHook(() => useDeepgram());
+    const { fresh } = await pressAndOpen(result);
+    expect(fresh.some((s) => s.url.includes('provider=local'))).toBe(false);
+  });
+});

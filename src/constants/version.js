@@ -1,3 +1,3 @@
 /** Single source of truth for app version (UI + package.json should match). */
-export const APP_VERSION = '4.233.2';
+export const APP_VERSION = '4.234.0';
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;

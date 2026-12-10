@@ -62,7 +62,7 @@ import {
 } from '../utils/clinicalGuards';
 // v4.157.0 — provider biasing. OFF by default; the medical model costs ~2x EN.
 import { readSttBias, saveSttBias } from '../utils/deepgramListenConfig';
-import { readSttProvider, saveSttProvider, readGatewayApiKey, saveGatewayApiKey } from '../utils/sttProvider';
+import { readSttProvider, saveSttProvider, readGatewayApiKey, saveGatewayApiKey, readLocalShadowEnabled, saveLocalShadowEnabled } from '../utils/sttProvider';
 import { readTurnEndSwitch, saveTurnEndSwitch } from '../utils/turnEnd';
 import { readLedgerShadowSwitch, writeLedgerShadowSwitch } from '../utils/sttLedgerShadow';
 import {
@@ -167,6 +167,7 @@ export default function SettingsPanel({
   const [sttLatencyMode, setSttLatencyMode] = useState(loadSttLatencyMode);
   const [turnEndOn, setTurnEndOn] = useState(readTurnEndSwitch); // v4.197.0
 const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.0
+const [localShadow, setLocalShadowState] = useState(readLocalShadowEnabled); // v4.234.0
   // v4.232.1: Groq/AssemblyAI keys pasted here (sent only to the local gateway).
   // v4.232.2: one draft per provider — both fields always visible.
   const [gatewayKeyDrafts, setGatewayKeyDrafts] = useState({ groq: '', assemblyai: '' });
@@ -520,6 +521,23 @@ const [sttProvider, setSttProviderState] = useState(readSttProvider); // v4.231.
                   One-socket EN+ES mode strongly recommended.
                 </p>
               )}
+              {/* v4.234.0: Local Shadow compare — invisible local socket beside the primary */}
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.75)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={localShadow}
+                  onChange={(e) => setLocalShadowState(saveLocalShadowEnabled(e.target.checked))}
+                  style={{ marginTop: 2 }}
+                />
+                <span>
+                  Local shadow compare (invisible)
+                  <span style={{ display: 'block', fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 2, lineHeight: 1.5 }}>
+                    Runs local Whisper beside the current provider and measures latency/overlap — display never changes.
+                    Restart the gateway with <code>scripts\local-whisper\run.ps1 --provider groq --model small</code> first, then CONNECT.
+                    Results: <code>__CAT_LOCAL_SHADOW()</code> in the console.
+                  </span>
+                </span>
+              </label>
               {/* v4.232.2: always visible (was hidden until provider selected — users couldn't find it) */}
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: 11, color: '#93c5fd', marginBottom: 6 }}>Groq / AssemblyAI API keys</div>

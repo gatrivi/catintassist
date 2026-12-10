@@ -98,14 +98,36 @@ export const saveLocalSttUrl = (url) => {
   return clean;
 };
 
+// v4.234.0: Local Shadow (compare) — a second, invisible `local` socket runs
+// beside the primary provider purely to measure local-vs-primary latency and
+// text overlap on real calls. Default OFF; never touches display.
+export const STT_LOCAL_SHADOW_KEY = 'catint_stt_local_shadow_v1';
+export const readLocalShadowEnabled = () => read(STT_LOCAL_SHADOW_KEY) === '1';
+export const saveLocalShadowEnabled = (on) => {
+  try {
+    localStorage.setItem(STT_LOCAL_SHADOW_KEY, on ? '1' : '0');
+  } catch {
+    /* private mode: session default stands */
+  }
+  try {
+    window.dispatchEvent(new CustomEvent('catint_stt_local_shadow_changed', { detail: !!on }));
+  } catch {
+    /* no window (tests/SSR) */
+  }
+  return !!on;
+};
+
 /**
  * Pure-ish: pick URL + subprotocols for the active provider. Exposed separately
  * from buildProviderSocket so it can be unit-tested without a WebSocket.
  * Gateway providers all hit the local gateway; `provider=` tells the gateway
  * which backend to run for that connection.
+ * `providerOverride` (v4.234.0, Local Shadow): build a socket for a DIFFERENT
+ * provider than the saved primary without touching the saved setting. When
+ * omitted, behavior is byte-identical to before (locked by tests).
  */
-export const resolveProviderSocketConfig = (lang, mode = loadSttLatencyMode(), bias = {}) => {
-  const provider = readSttProvider();
+export const resolveProviderSocketConfig = (lang, mode = loadSttLatencyMode(), bias = {}, providerOverride) => {
+  const provider = providerOverride || readSttProvider();
   if (provider !== 'deepgram') {
     const base = readLocalSttUrl();
     let url = base;
@@ -125,7 +147,7 @@ export const resolveProviderSocketConfig = (lang, mode = loadSttLatencyMode(), b
   return { provider: 'deepgram', url: buildListenUrl(lang, mode, bias), protocols: ['token', key] };
 };
 
-export const buildProviderSocket = (lang, mode = loadSttLatencyMode(), bias = {}) => {
-  const cfg = resolveProviderSocketConfig(lang, mode, bias);
+export const buildProviderSocket = (lang, mode = loadSttLatencyMode(), bias = {}, providerOverride) => {
+  const cfg = resolveProviderSocketConfig(lang, mode, bias, providerOverride);
   return cfg.protocols ? new WebSocket(cfg.url, cfg.protocols) : new WebSocket(cfg.url);
 };

@@ -2,6 +2,15 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.234.0 - Local Shadow compare (invisible local Whisper beside Groq)
+
+- **Shadow socket (`useDeepgram.js`):** optional second socket (`provider=local`, multi) runs beside the primary when Settings → STT source → "Local shadow compare" is ON. Own caption engine in a ref — output **never reaches the board** (ledger-shadow pattern). Opens before the recorder (WebM header rule; 3s gate timeout → shadow skips that call, primary unaffected); no auto-reconnect.
+- **Stats:** `__CAT_LOCAL_SHADOW()` on demand + `[LocalShadow] summary` at call end — first-text delta (local vs primary), finals/words/errors, word-overlap % between engines, samples.
+- **Settings:** toggle + hint (restart gateway with `--provider groq --model small` for the companion; CPU cost while ON).
+- **Provider plumbing (`sttProvider.js`):** explicit `providerOverride` on the socket-config builders; default path byte-identical (locked by tests).
+- **Tests:** `sttProvider` override/shadow-switch cases; `useDeepgram.connect` shadow suite (companion opens, text never reaches the board, primary still shows).
+- **Watch in prod:** one call with the toggle ON → paste `__CAT_LOCAL_SHADOW()` — decides later toggle/stacked/race display modes.
+
 ## v4.233.2 - Gateway honesty + log hygiene
 
 - **Diagnostics (`ConnectionDiagnosticsBar.js`):** gateway providers now say "groq gateway down / unreachable — start run.ps1 --provider groq" in chip, title and action text (was: Deepgram/auth wording). Key row shows the gateway URL and is always ✓ for gateway providers.

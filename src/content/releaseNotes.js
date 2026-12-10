@@ -25,6 +25,35 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.234.0',
+    id: 'local-shadow-compare',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Compara Whisper local sin tocar la pantalla',
+      intro: 'Con el interruptor nuevo, tu máquina transcribe en paralelo con Whisper local (invisible) y mide qué tan rápido y preciso llega frente a Groq. La pantalla no cambia.',
+      sections: [{
+        heading: 'Cómo',
+        bullets: [
+          'Actívalo en Settings → STT source → Local shadow compare.',
+          'Reinicia el gateway con --model small y pulsa CONNECT.',
+          'Al terminar la llamada, __CAT_LOCAL_SHADOW() en la consola muestra la comparación.',
+        ],
+      }],
+    },
+    en: {
+      title: 'Compare local Whisper without touching the board',
+      intro: 'With the new switch, your machine transcribes in parallel with local Whisper (invisible) and measures how fast and accurately it arrives versus Groq. The board never changes.',
+      sections: [{
+        heading: 'How',
+        bullets: [
+          'Turn it on in Settings → STT source → Local shadow compare.',
+          'Restart the gateway with --model small, then press CONNECT.',
+          'After the call, __CAT_LOCAL_SHADOW() in the console shows the comparison.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.233.2',
     id: 'groq-dead-air-tuning',
     highlightElementIds: ['settings-stt-source'],

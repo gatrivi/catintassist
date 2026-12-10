@@ -12,6 +12,7 @@ import {
   isGatewayStt,
   readLocalSttUrl,
   readSttProvider,
+  readLocalShadowEnabled,
 } from "../utils/sttProvider";
 import {
   classifyDeepgramClose,
@@ -48,6 +49,7 @@ import {
   CAPTION_PATCH_EVENT,
 } from "../utils/captionEngine";
 import { applyDeepgramTranscriptPayload, multiLangOf } from "../utils/applyDeepgramTranscriptPayload";
+import { createReplayCtxRefs } from "../utils/fixtureReplay";
 import { createLedger, ledgerApply, bubblesFrom, ledgerLoss } from "../utils/sttLedger";
 import { readLedgerShadowSwitch } from "../utils/sttLedgerShadow";
 import { readTurnEndSwitch, isUtteranceEndMessage, isTurnBreak } from "../utils/turnEnd";
@@ -294,6 +296,15 @@ export const useDeepgram = () => {
   const isActiveRef = useRef(false);
   const captionEngineRef = useRef(createCaptionEngineState());
   const shadowLedgerRef = useRef(createLedger());
+  // v4.234.0: Local Shadow (compare) — second socket (provider=local) feeding
+  // its own caption engine in a ref only. NEVER flushed to display; exists to
+  // measure local-vs-primary latency/overlap on real calls before any UI.
+  const socketRefShadow = useRef(null);
+  const shadowEngineRef = useRef(createCaptionEngineState());
+  const shadowCtxRefsRef = useRef(null);
+  const shadowStatsRef = useRef(null); // {connectAt, openedAt, firstTextAt, primaryFirstTextAt, finals, interims, words, errors, samples[], skipped, logged}
+  const shadowDeadlineRef = useRef(0);
+  const shadowGateTimerRef = useRef(null);
   const interimFlushTimerRef = useRef(null);
   const lastInterimAtRef = useRef(0);
   const lastAudioProgressAtRef = useRef(0);
@@ -515,6 +526,8 @@ export const useDeepgram = () => {
   const resetCaptionEngine = useCallback(() => {
     captionEngineRef.current = createCaptionEngineState();
     shadowLedgerRef.current = createLedger();
+    shadowEngineRef.current = createCaptionEngineState(); // v4.234.0
+    shadowCtxRefsRef.current = null;
     turnWordsBaseRef.current = 0;
     currentTurnIdRef.current = null;
     lastBubbleStartedRef.current = 0;
@@ -594,6 +607,38 @@ export const useDeepgram = () => {
     return () => {
       try {
         delete window.__CAT_LEDGER_SHADOW;
+      } catch (_) {}
+    };
+  }, []);
+
+  // v4.234.0: __CAT_LOCAL_SHADOW() — local-vs-primary compare on demand.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.__CAT_LOCAL_SHADOW = () => {
+      const st = shadowStatsRef.current;
+      const shadowRows = shadowEngineRef.current?.finals || [];
+      const primaryRows = captionEngineRef.current?.finals || [];
+      const toks = (rows) => new Set(rows.flatMap((r) => String(r.text || r.enFinalized || r.sourceText || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1)));
+      const a = toks(shadowRows);
+      const b = toks(primaryRows);
+      let inter = 0;
+      a.forEach((w) => { if (b.has(w)) inter++; });
+      const union = new Set([...a, ...b]).size;
+      const out = {
+        enabled: readLocalShadowEnabled(),
+        stats: st,
+        firstTextDeltaMs: st?.firstTextAt && st?.primaryFirstTextAt ? st.primaryFirstTextAt - st.firstTextAt : null, // + = local heard first
+        shadowRows: shadowRows.length,
+        primaryRows: primaryRows.length,
+        wordOverlapPct: union ? Math.round((100 * inter) / union) : null,
+        shadowSamples: st?.samples || [],
+      };
+      console.log('[LocalShadow]', out);
+      return out;
+    };
+    return () => {
+      try {
+        delete window.__CAT_LOCAL_SHADOW;
       } catch (_) {}
     };
   }, []);
@@ -900,6 +945,13 @@ export const useDeepgram = () => {
     socketRefEn.current = null;
     closeSocket(socketRefEs.current);
     socketRefEs.current = null;
+    // v4.234.0: shadow socket dies with the primary; log compare summary once.
+    if (shadowGateTimerRef.current) { clearTimeout(shadowGateTimerRef.current); shadowGateTimerRef.current = null; }
+    if (socketRefShadow.current) { closeSocket(socketRefShadow.current); socketRefShadow.current = null; }
+    if (shadowStatsRef.current && !shadowStatsRef.current.logged) {
+      shadowStatsRef.current.logged = true;
+      catLog('[LocalShadow] summary', { ...shadowStatsRef.current });
+    }
     setConnectionState("disconnected");
     setConnectionMessage("Disconnected");
     setApiKeyRejected(false);
@@ -1177,6 +1229,8 @@ export const useDeepgram = () => {
       socketRefEn.current = null;
       closeSocket(socketRefEs.current);
       socketRefEs.current = null;
+      if (shadowGateTimerRef.current) { clearTimeout(shadowGateTimerRef.current); shadowGateTimerRef.current = null; } // v4.234.0
+      if (socketRefShadow.current) { closeSocket(socketRefShadow.current); socketRefShadow.current = null; }
       setSttLive(false); // v4.153.0: nothing is live until the recorder runs.
 
       setConnectionState("connecting");
@@ -1199,6 +1253,26 @@ export const useDeepgram = () => {
           : socketRefEn.current?.readyState === 1 &&
             socketRefEs.current?.readyState === 1;
         if (!socketsReady) return;
+        // v4.234.0 shadow: the recorder must not start before the shadow
+        // socket opens (WebM header rule) — but never block CONNECT on it:
+        // wait up to 3s, then proceed and drop the shadow for this call.
+        if (socketRefShadow.current && socketRefShadow.current.readyState !== 1) {
+          if (Date.now() < (shadowDeadlineRef.current || 0)) {
+            if (!shadowGateTimerRef.current) {
+              shadowGateTimerRef.current = setTimeout(() => {
+                shadowGateTimerRef.current = null;
+                tryStartStreaming(stream);
+              }, Math.max(50, shadowDeadlineRef.current - Date.now()));
+            }
+            return;
+          }
+          if (shadowStatsRef.current && !shadowStatsRef.current.skipped) {
+            shadowStatsRef.current.skipped = 'connect-timeout';
+            catWarn('[LocalShadow] skipped: local socket not open within 3s (primary unaffected)');
+          }
+          closeSocket(socketRefShadow.current);
+          socketRefShadow.current = null;
+        }
         syncConnectProgress({
           socketsOpen: true,
           socketEn: "open",
@@ -1355,6 +1429,10 @@ export const useDeepgram = () => {
                   socketRefEs.current.send(e.data);
                   socketRefEs.current.__catCarriedAudio = true; // v4.203.0
                 }
+                if (socketRefShadow.current?.readyState === 1) { // v4.234.0 shadow fan-out
+                  lanes.push("Shadow");
+                  socketRefShadow.current.send(e.data);
+                }
                 const firstAudioChunk = sentAny && !connectFlagsRef.current.audioChunksSent;
                 if (sentAny) {
                   if (
@@ -1494,6 +1572,66 @@ export const useDeepgram = () => {
         return true;
       };
 
+      // v4.234.0: Local Shadow socket — provider=local companion, invisible.
+      // Own engine + ctx refs; results NEVER flush to session/display and
+      // never touch primary progress/watchdogs. Dies with the primary pair;
+      // no auto-reconnect (a dead shadow just ends the compare for this call).
+      const createShadowSocket = (stream) => {
+        const ws = buildProviderSocket("multi", sttLatencyModeRef.current, {}, "local");
+        socketRefShadow.current = ws;
+        catLog("[LocalShadow] OPENING (provider=local, invisible)", { url: ws.url });
+        ws.onopen = () => {
+          if (shadowStatsRef.current) shadowStatsRef.current.openedAt = Date.now();
+          tryStartStreaming(stream); // release the recorder gate
+        };
+        ws.onmessage = (message) => {
+          const st = shadowStatsRef.current;
+          if (!st) return;
+          let received;
+          try { received = JSON.parse(message.data); } catch (_) { return; }
+          if (received?.type === "Error") {
+            st.errors++;
+            catWarn("[LocalShadow] gateway error (primary unaffected)", received?.error?.message || received);
+            return;
+          }
+          const alt = received.channel?.alternatives?.[0];
+          const text = (alt?.transcript || "").trim();
+          if (!text) return;
+          if (!st.firstTextAt) st.firstTextAt = Date.now();
+          st.words += text.split(/\s+/).filter(Boolean).length;
+          if (received.is_final) {
+            st.finals++;
+            st.samples.push(text);
+            if (st.samples.length > 8) st.samples.shift();
+          } else {
+            st.interims++;
+          }
+          try {
+            const applied = applyDeepgramTranscriptPayload({
+              engineState: shadowEngineRef.current,
+              payload: received,
+              lane: "multi",
+              ctxMeta: {
+                pair: languagePairRef.current,
+                langMode: langModeRef.current,
+                protectionsOn: isEnEsProtectionMode(languagePairRef.current),
+                now: Date.now(),
+                isSilentBreak: false,
+                laneSide: "En",
+                channelKey: "multi",
+                ...(shadowCtxRefsRef.current || createReplayCtxRefs()),
+              },
+            });
+            if (applied) shadowEngineRef.current = applied.nextEngineState;
+          } catch (err) {
+            catWarn("[LocalShadow] apply error", err);
+          }
+        };
+        ws.onerror = () => { if (shadowStatsRef.current) shadowStatsRef.current.errors++; };
+        ws.onclose = () => { if (socketRefShadow.current === ws) socketRefShadow.current = null; };
+        return ws;
+      };
+
       const createSocket = (lang, stream, { socketSide = "En", isFirst = false } = {}) => {
         // v4.157.0: provider biasing is opt-in and read at CONNECT time, so the
         // switch in Settings applies to the next call without a reload. With
@@ -1593,6 +1731,10 @@ export const useDeepgram = () => {
           }
           const alt = receivedAlt;
           const transcript = alt?.transcript;
+          // v4.234.0: primary first-text stamp for Local Shadow compare (no-op when shadow off).
+          if (transcript?.trim() && shadowStatsRef.current && !shadowStatsRef.current.primaryFirstTextAt) {
+            shadowStatsRef.current.primaryFirstTextAt = Date.now();
+          }
           // v4.169.0: count words and stamp "last text at" per socket, so the
           // health line can say "ES silent 2m" instead of leaving the operator
           // to read two bare confidence percentages and guess. Counted from
@@ -1995,6 +2137,19 @@ export const useDeepgram = () => {
             isFirst: false,
           });
         }
+        // v4.234.0: Local Shadow companion — opened BEFORE the recorder can
+        // start (tryStartStreaming gates on it, max 3s). Same gateway process
+        // serves provider=local on this second connection.
+        if (readLocalShadowEnabled()) {
+          shadowEngineRef.current = createCaptionEngineState();
+          shadowCtxRefsRef.current = createReplayCtxRefs();
+          shadowStatsRef.current = {
+            connectAt: Date.now(), openedAt: null, firstTextAt: null, primaryFirstTextAt: null,
+            finals: 0, interims: 0, words: 0, errors: 0, samples: [], skipped: null, logged: false,
+          };
+          shadowDeadlineRef.current = Date.now() + 3000;
+          createShadowSocket(stream);
+        }
         armOpenStall(); // v4.103.2: hang = sockets never open → auto-retry
       };
       if (!hadSockets) {
@@ -2314,6 +2469,9 @@ export const useDeepgram = () => {
             if (!multiMode && socketRefEs.current?.readyState === 1) {
               socketRefEs.current.send(e.data);
               socketRefEs.current.__catCarriedAudio = true;
+            }
+            if (socketRefShadow.current?.readyState === 1) { // v4.234.0 shadow fan-out (ear path)
+              socketRefShadow.current.send(e.data);
             }
           } catch (_) {}
           lastAudioProgressAtRef.current = audioNow;

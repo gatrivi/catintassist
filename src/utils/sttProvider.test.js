@@ -12,6 +12,9 @@ import {
   DEFAULT_LOCAL_STT_URL,
   STT_LOCAL_URL_KEY,
   STT_PROVIDER_KEY,
+  STT_LOCAL_SHADOW_KEY,
+  readLocalShadowEnabled,
+  saveLocalShadowEnabled,
 } from './sttProvider';
 
 describe('sttProvider', () => {
@@ -98,5 +101,37 @@ describe('sttProvider', () => {
     expect(saveLocalSttUrl('http://nope')).toBe(DEFAULT_LOCAL_STT_URL);
     expect(localStorage.getItem(STT_LOCAL_URL_KEY)).toBeNull();
     expect(readLocalSttUrl()).toBe(DEFAULT_LOCAL_STT_URL);
+  });
+
+  // v4.234.0: provider override builds a socket for another provider without
+  // touching the saved primary (Local Shadow companion socket).
+  test('provider override builds local socket while primary stays groq', () => {
+    saveSttProvider('groq');
+    const cfg = resolveProviderSocketConfig('multi', undefined, {}, 'local');
+    expect(cfg.provider).toBe('local');
+    expect(cfg.url).toContain('provider=local');
+    expect(cfg.url).not.toContain('key=');
+    expect(cfg.protocols).toBeUndefined();
+    expect(readSttProvider()).toBe('groq'); // saved setting untouched
+  });
+
+  test('provider override groq carries the saved groq key; deepgram override unchanged', () => {
+    saveSttProvider('deepgram');
+    saveGatewayApiKey('groq', 'gsk_override1');
+    const groqCfg = resolveProviderSocketConfig('multi', undefined, {}, 'groq');
+    expect(groqCfg.provider).toBe('groq');
+    expect(groqCfg.url).toContain('key=gsk_override1');
+    const dgCfg = resolveProviderSocketConfig('en', undefined, {}, 'deepgram');
+    expect(dgCfg.provider).toBe('deepgram');
+    expect(dgCfg.url).toContain('wss://api.deepgram.com/v1/listen?');
+    expect(dgCfg.protocols[0]).toBe('token');
+  });
+
+  test('local shadow switch defaults off and persists', () => {
+    expect(readLocalShadowEnabled()).toBe(false);
+    expect(saveLocalShadowEnabled(true)).toBe(true);
+    expect(localStorage.getItem(STT_LOCAL_SHADOW_KEY)).toBe('1');
+    expect(saveLocalShadowEnabled(false)).toBe(false);
+    expect(readLocalShadowEnabled()).toBe(false);
   });
 });
