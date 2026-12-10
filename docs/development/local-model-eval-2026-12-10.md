@@ -40,3 +40,9 @@ Implication for shipped Local Shadow (v4.234.0+): the companion socket works mec
 1. Groq (cloud) remains the only viable live STT today. Local Shadow companion = audit/cross-check with heavy lag — keep `--model small`, expect lag.
 2. Local MT via Spark works end-to-end locally; ~2 s/sentence class, dev-server only.
 3. Next candidate if local STT is still wanted: whisper.cpp Vulkan benchmark (download ~0.5 GB, RX 6600). Say the word.
+
+## Phase 1b — whisper.cpp Vulkan probe (same day, blocked)
+
+- No prebuilt Windows binaries exist upstream: GitHub releases v1.9.6 (latest), v1.7.4, v1.7.2, v1.6.2 all ship **0 assets**. No whisper binary in `Z:\models\runtime` either (llama/sd runtimes only).
+- Building from source needs cmake + Vulkan SDK: neither installed (git + MinGW gcc/clang are). Installing the toolchain via winget (~1 GB, system-level) for an eval was judged disproportionate — **not done without an explicit go**.
+- If approved: `winget install CMake` + Vulkan SDK → clone whisper.cpp → `cmake -B build -DGGML_VULKAN=ON` → build `whisper-cli` → bench `ggml-small.bin` on the Phase-1 clips vs the CPU RTF table above. Gate unchanged: RTF < 0.5 on the RX 6600 would make local STT viable.
