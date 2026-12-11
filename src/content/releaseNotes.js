@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.236.1',
+    id: 'scoreboard-scheduled-pace',
+    highlightElementIds: [],
+    es: {
+      title: 'MONTH PACE GAP ya usa tus días laborales reales',
+      intro: 'Si conoces 5/6/6.5 días por semana, el pace gap considera rest days; las cifras de pace, daily need y resto cuadran. No hay clamp oculto a 600.',
+      sections: [{ heading: 'Invariante', bullets: ['behind + hecho = pace por hoy.', 'resto ÷ días restantes = necesidad/día.'] }],
+    },
+    en: {
+      title: 'MONTH PACE GAP uses your real work schedule',
+      intro: 'When 5/6/6.5 workdays per week are known, pace gap counts rest days; pace, daily need, and remaining figures reconcile. No hidden 600 clamp.',
+      sections: [{ heading: 'Invariant', bullets: ['behind + done = pace by today.', 'remaining ÷ days left = per-day need.'] }],
+    },
+  },
+  {
     version: '4.236.0',
     id: 'dual-source-render-scoreboard-numbers',
     highlightElementIds: [],

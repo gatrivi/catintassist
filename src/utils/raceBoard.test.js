@@ -1,6 +1,7 @@
 import {
   workedDaysThisMonth, avgPerWorkedDay, impossibleTodayLimit, paceTone, buildRaceModel, formatGap, formatGapHours, fmtHoursClean, hhmm,
 } from './raceBoard';
+import { computeCatchUp } from './catchUpPlan';
 
 const NOW = new Date(2026, 10, 11, 13, 25); // Wed Nov 11 2026, 13:25
 
@@ -61,6 +62,22 @@ describe('buildRaceModel', () => {
     expect(m.avg).toBe(147);
     expect(m.avgTone).toBe('bad');
     expect(m.isUnreachable).toBe(false);
+  });
+  test('scheduled pace + invariants agree with DAILY NEED and MONTH PROGRESS', () => {
+    const p = computeCatchUp({
+      goalMinutes: 13200,
+      monthlyMinutes: 997,
+      dailyMinutes: 62,
+      workDays: 28,
+      now: new Date(2026, 11, 11, 14, 56),
+    });
+    const m = buildRaceModel({ goalMinutes: 13200, monthMinutes: 997, todayMinutes: 62, plan: p, workedDays: 11 });
+    expect(m.expected).toBe(p.scheduledExpectedByToday);
+    expect(m.gap + m.done).toBe(m.expected);
+    expect(m.remaining).toBe(13200 - 997);
+    expect(m.needPerDay).toBe(Math.round(m.remaining / m.daysLeft));
+    expect(m.youPct).toBe(Math.min(1, m.done / m.goal) * 100);
+    expect(formatGap(m.gap)).toBe(m.gap > 30 ? `−${Math.round(m.gap).toLocaleString('en-US')}m` : expect.any(String));
   });
   test('flags isUnreachable when requiredToday > 1440m', () => {
     const unreachPlan = { expectedByToday: 10000, requiredToday: 1617, needToday: 1576, remainingWorkdays: 6.5, isUnreachable: true };

@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.236.1 - Scoreboard scheduled-pace consistency + no hidden lower targets
+
+- **MONTH PACE GAP:** legacy `expectedByToday` untouched. New `scheduledExpectedByToday` uses actual `workDays` rest schedule when known + no mid-month `goalSetAt`, matching `remainingWorkdays`. `buildRaceModel` uses `scheduledExpectedByToday ?? expectedByToday`. `MONTH PACE GAP` + `isInDeficit` use `scheduledDeficitMins ?? deficitMins`. Scheduled `DAILY NEED`, monthly `done`, `remaining`, `remainingWorkdays`, `requiredToday`, printed `formatGap`, `formatGapHours`, `MONTH PROGRESS` now reconcile. No invented calendar-day contradiction.
+- **No 600m/day clamp:** v4.236.0 removed obsolete `DashboardHeader` + `DailyTargetsChip` clamps; `DAILY NEED` prints real `computeCatchUp.requiredToday`; repo scan finds no remaining `Math.min(600`. Printed 600m/day only appears when actual `requiredToday=600`, not hidden clamping. `>24h` cases print actual raw `requiredToday`, not fake lower target.
+- **Invariants tested:** `gap + done = expected`; `remaining ÷ remainingWorkdays = requiredToday`; `scheduledDeficit + done = scheduledExpected`; scheduled rest days; formatGap sign (`−` prints positive `gap`, i.e. behind); full jest + build.
+- **Recheck exact panel:** refresh version pill v4.236.1; if still inconsistent paste hover `MONTH PACE GAP` output (`formula`) + which `goalSetAt` schedule + `workDays`, don't infer from rounded displayed `h`.
+
 ## v4.236.0 - Transcription role/layout fixes + scoreboard one-source numbers
 
 **Transcription**

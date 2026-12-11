@@ -281,6 +281,25 @@ describe('catchUpPlan', () => {
   });
 });
 
+describe('v4.236.1 scheduled pace + scoreboard invariants', () => {
+  it('uses scheduled rest days for pace; pace/catch-up/remaining/progress agree', () => {
+    const p = computeCatchUp({
+      goalMinutes: 13200,
+      monthlyMinutes: 997,
+      dailyMinutes: 62,
+      workDays: 28,
+      now: new Date(2026, 11, 11, 14, 56),
+    });
+    expect(p.scheduledExpectedByToday).toBeGreaterThan(4684); // calendar pace would understate scheduled pace
+    expect(p.scheduledDeficitMins + 997).toBe(p.scheduledExpectedByToday); // behind + done = pace by today
+    expect(Math.round((13200 - 997) / p.remainingWorkdays)).toBe(p.requiredToday);
+    expect(p.remainingWorkdays).toBeGreaterThan(0);
+    expect(p.requiredToday).toBeGreaterThan(0);
+    expect(p.requiredToday).toBeLessThan(1440);
+    expect(p.requiredToday).not.toBe(600); // only a real equal number passes
+  });
+});
+
 describe('v4.191.0 realWorkdaysLeft (real calendar)', () => {
   const OCT21 = new Date('2026-10-21T10:00:00'); // Wed; Sat 24, Sun 25, Sat 31 left
   it('Oct 21–31 2026: 5→8, 6→10, 6.5→10.5, 7→11', () => {

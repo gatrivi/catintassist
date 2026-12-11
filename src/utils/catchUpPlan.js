@@ -96,11 +96,31 @@ export const expectedByTodayFor = ({
   return Math.round(base + (goalMinutes - base) * (elapsed / span));
 };
 
+/** Scheduled-rest-day pace for consumers that use monthBasis.remainingWorkdays.
+ * Only applies to legacy full-month pace (no mid-month `goalSetAt`); anchored
+ * goals keep `expectedByToday`, and `workDays=0` keeps calendar pace. */
+export const scheduledExpectedByTodayFor = ({ goalMinutes = 5500, workDays = 0, now = new Date() } = {}) => {
+  const perWk = PER_WEEK_BY_WORKDAYS[workDays];
+  if (!perWk) return null;
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const monthStart = new Date(year, month, 1);
+  const tomorrow = new Date(year, month, day + 1);
+  const totalWorkdaysMonth = Math.max(1, realWorkdaysLeft(perWk, monthStart));
+  const remainingToday = realWorkdaysLeft(perWk, new Date(year, month, day));
+  const remainingAfterToday = realWorkdaysLeft(perWk, tomorrow);
+  const todayWeight = Math.max(0, remainingToday - remainingAfterToday);
+  const elapsedWorkdays = Math.max(0, totalWorkdaysMonth - remainingToday + todayWeight);
+  return Math.round(goalMinutes * Math.min(totalWorkdaysMonth, elapsedWorkdays) / totalWorkdaysMonth);
+};
+
 // v4.101.0: optional `workDays` (days you actually work per month, e.g. 28 for
 // 6.5/Wk). When set, catch-up spreads over REMAINING WORKDAYS, not calendar
 // days — so "need today" matches what a 6.5-day week really demands.
 // expectedByToday stays an even calendar spread (identical to spreading
 // workdays evenly), so the deficit line itself is basis-neutral.
+// scheduledExpectedByTodayFor separately serves consumers matching remainingWorkdays.
 export const computeCatchUp = ({
   goalMinutes = 5500,
   monthlyMinutes = 0, // includes today's dailyMinutes
@@ -149,9 +169,18 @@ export const computeCatchUp = ({
     ? new Date(now.getTime() + needToday * 60000)
     : null;
 
+  // v4.236.1: scheduled-pace variant for `MONTH PACE GAP`, matching
+  // `remainingWorkdays`. Null means legacy calendar pace / anchored goal.
+  const scheduledExpectedByToday = (!goalSetAt ? scheduledExpectedByTodayFor({ goalMinutes, workDays, now }) : null);
+  const scheduledDeficitMins = scheduledExpectedByToday == null
+    ? deficitMins
+    : Math.round(scheduledExpectedByToday - monthlyMinutes);
+
   return {
     expectedByToday,
     deficitMins,
+    scheduledExpectedByToday,
+    scheduledDeficitMins,
     remainingDays,
     remainingWorkdays, // v4.101.0
     requiredToday,

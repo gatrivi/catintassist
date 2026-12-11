@@ -62,7 +62,11 @@ export const buildRaceModel = ({ goalMinutes = 0, monthMinutes = 0, todayMinutes
   const goal = Math.max(0, Math.round(Number(goalMinutes) || 0));
   const done = Math.max(0, Math.round(Number(monthMinutes) || 0));
   if (!goal || !plan) return null;
-  const expected = Math.max(0, Math.min(goal, Math.round(plan.expectedByToday || 0)));
+  // v4.236.1: `MONTH PACE GAP` uses scheduled rest-day pace when known,
+  // so it no longer contradicts `DAILY NEED` (remaining / remainingWorkdays).
+  // Anchored goals / no schedule keep legacy `expectedByToday`.
+  const expectedSource = plan.scheduledExpectedByToday ?? plan.expectedByToday ?? 0;
+  const expected = Math.max(0, Math.min(goal, Math.round(expectedSource)));
   const gap = expected - done;
   const remaining = Math.max(0, goal - done);
   const avg = avgPerWorkedDay(done, workedDays);

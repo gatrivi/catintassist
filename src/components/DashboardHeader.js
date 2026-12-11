@@ -1998,7 +1998,7 @@ ${base.body}` } : base;
     goalSetAt: stats.goalSetAt || null,
     goalBaseMinutes: stats.goalBaseMinutes || 0,
   });
-  const monthlyDeficitMins = catchUpPlan.deficitMins; // positive = behind
+  const monthlyDeficitMins = catchUpPlan.scheduledDeficitMins ?? catchUpPlan.deficitMins; // positive = behind
   const isInDeficit = monthlyDeficitMins > 30;
   const catchUpVerdictColor = catchUpPlan.verdict === 'fits-by-18' ? '#34d399'
     : catchUpPlan.verdict === 'needs-ot' ? '#fbbf24'
