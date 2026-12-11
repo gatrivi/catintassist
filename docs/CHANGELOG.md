@@ -2,6 +2,18 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.236.0 - Transcription role/layout fixes + scoreboard one-source numbers
+
+**Transcription**
+- **AssemblyAI + Groq one socket (`languageConfig.js`):** provider `assemblyai` (like `groq`) forces one `multi` socket for EN+ES. Removes paired EN/ES sockets receiving the same audio, mirrored/duplicate turns, and wrong-side routing; uses AssemblyAI native code-switching. Remembered OFF switch can't re-enable pair mode. Tests.
+- **Render contract (`TranscriptionBoard.js`, `index.css`):** source transcription always white `#fff`, translation always grey `#a1a1aa`; removes interpreter-cue light-blue tint; CSS enforces `.bubble-col-source .bubble-line` + `.bubble-col-translation .bubble-line-translation`. Column sides still follow `shouldReverseBubble` per spoken language; pair order remains `pair.left → pair.right` when EN→ES.
+- **Not claimed:** no provider-internal AAI duplicate filter was added; current duplicate observations are explained by paired sockets; retest one real call with Local Shadow OFF.
+
+**Scoreboard number mismatches**
+- **Daily goal:** `DashboardHeader.dailyGoal` replaced parallel base/catch-up/cap formula with `computeCatchUp().requiredToday`, preserving committed schedule + `goalSetAt` + `goalBaseMinutes` + `goalWorkDays`; no 600 cap; tooltip corrected. `IdleMonthCalendar.todayTarget` reuses `plan.requiredToday`; matches `DAILY NEED`, header, `GoalTracking`, `renderTargetsChip` sources.
+- **Monthly accuracy:** `monthlyBanked` recovered-log + accumulator truth feeds `monthlyProgressRatio`, `monthlyPendingRatio`, `monthlyArs`, `MONTHLY PROGRESS`, `renderTargetsChip`, `catchUpPlan`, and daily-goal `computeCatchUp`. No accidental current-call double count. **Removed hidden 600m `DailyTargetsChip` clamp + obsolete "clamped 10h" wording;** no hidden rounding reduction.
+- Full jest + Python + build; remote pushed.
+
 ## v4.235.5 - Groq quota exhausted (2000 RPD): automatic AssemblyAI fallback
 
 - **Root cause observed live:** Groq `whisper-large-v3-turbo` returns HTTP 429 `requests per day (RPD): Limit 2000, Used 2000`; every speech chunk is dropped; app stays silently connected. Fix can't restore provider quota; it removes dead air.

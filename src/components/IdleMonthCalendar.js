@@ -88,11 +88,14 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
   );
   const baselineDayTarget = Math.max(1, Math.ceil(goalMins / totalWorkdaysInMo));
 
-  // Today's target stays anchored to start-of-day remaining goal so progress climbs 0%->100% smoothly
+  // Today's target stays anchored to start-of-day remaining goal so progress climbs 0%->100% smoothly.
+  // v4.236.0: reuse `plan.requiredToday` (computeCatchUp) instead of a
+  // second rounded formula that disagreed with DAILY NEED / header.
   const remainingBeforeToday = Math.max(0, goalMins - Math.max(0, monthMins - todayMins));
-  const todayTarget = remainingWorkdays > 0
-    ? Math.max(1, Math.ceil(remainingBeforeToday / remainingWorkdays))
-    : baselineDayTarget;
+  const todayTarget = Math.max(1, Math.ceil(
+    plan.requiredToday ||
+    (remainingWorkdays > 0 ? remainingBeforeToday / remainingWorkdays : baselineDayTarget),
+  ));
   const futureDayTarget = Math.max(1, Math.round(plan.requiredToday || todayTarget));
   const targetBlocks = Math.max(1, Math.ceil(todayTarget / BLOCK_MINUTES));
 

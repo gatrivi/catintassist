@@ -657,9 +657,9 @@ export const TranslatedBubble = ({
     },
   );
   const isThisPlaying = playingUrl && audioUrl && playingUrl === audioUrl;
-  const transcriptColor = INTERPRETER_CUE_RE.test(displaySourceText || text)
-    ? '#bae6fd' // light blue text for "Interpreter, ..." messages (matches bubble tint)
-    : '#ffffff';
+  // v4.236.0: invariant roles. Source transcription = white; translation = grey.
+  // Cue tinting/border cannot override the user's reading contract.
+  const transcriptColor = '#ffffff';
   const translationColor = '#a1a1aa';
 
   const isTranslationStuck = isTranslationStuckForRetranslate(

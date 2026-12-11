@@ -130,10 +130,14 @@ export const usesMultiSocket = (pair = DEFAULT_PAIR) => {
   // v4.233.0: Groq gateway is ALWAYS one-socket. Pair mode POSTs the same
   // audio twice through the gateway's global 3.4s pacing lock (free-tier
   // 20 RPM), so the second socket's text lands seconds late — and Whisper
-  // language-mismatch chunks get dropped. Raw key read (not imported from
-  // sttProvider) to avoid an import cycle.
+  // language-mismatch chunks get dropped.
+  // v4.236.0: AssemblyAI also must use ONE `multi` socket. Two language-forced
+  // sockets both receive ALL audio, then language tagging + rendering flip or
+  // mirror; the bilingual streaming model is designed for native code-switch.
+  // Raw key read (not imported from sttProvider) to avoid an import cycle.
   try {
-    if (localStorage.getItem('catint_stt_provider_v1') === 'groq') return true;
+    const provider = localStorage.getItem('catint_stt_provider_v1');
+    if (provider === 'groq' || provider === 'assemblyai') return true;
   } catch (_) {}
   return isOneSocketEnabled();
 };

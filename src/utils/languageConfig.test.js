@@ -73,6 +73,13 @@ describe('v4.177.0 one socket EN+ES', () => {
   test('non EN/ES pair is untouched', () => {
     expect(usesMultiSocket({ left: 'en', right: 'pt' })).toBe(false);
   });
+  test('v4.236.0 assemblyai provider forces one socket even with switch OFF', () => {
+    setOneSocketEnabled(false);
+    localStorage.setItem('catint_stt_provider_v1', 'assemblyai');
+    expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(true);
+    localStorage.setItem('catint_stt_provider_v1', 'deepgram');
+    expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(false);
+  });
   test('v4.233.0 groq provider forces one socket even with switch OFF', () => {
     setOneSocketEnabled(false);
     localStorage.setItem('catint_stt_provider_v1', 'groq');

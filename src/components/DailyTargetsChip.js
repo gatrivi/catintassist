@@ -82,12 +82,10 @@ export const DailyTargetsChip = ({
   const catchUp = goalMinutes > 0
     ? computeCatchUp({ goalMinutes, monthlyMinutes, dailyMinutes, workDays, goalSetAt, goalBaseMinutes })
     : null;
-  // v4.223.0: If requiredToday exceeds 24h (1440m), clamp to 600m (10h max realistic shift, matching DashboardHeader line 1485)
-  // so the chip doesn't display nonsensical "/26h57m" or "/$210" targets.
+  // v4.236.0: NO second 600m cap. `computeCatchUp` marks >24h unreachable;
+  // it does not silently print a different (lower) target than DashboardHeader.
   const isUnreachable = catchUp && (catchUp.isUnreachable || catchUp.requiredToday > 1440);
-  const dailyMin = catchUp
-    ? (isUnreachable ? Math.min(600, catchUp.requiredToday) : catchUp.requiredToday)
-    : usdGoal.dailyMin;
+  const dailyMin = catchUp ? catchUp.requiredToday : usdGoal.dailyMin;
   const leftMin = catchUp ? Math.max(0, goalMinutes - monthlyMinutes) : usdGoal.leftMin;
   const monthGoalMin = catchUp ? goalMinutes : Math.round(GOAL_USD / ratePerMinute);
   const earnedUsd = dailyMinutes * ratePerMinute;
@@ -172,7 +170,7 @@ export const DailyTargetsChip = ({
         : `✅ on month pace · ${fmtHm(catchUp.requiredToday)}/day × ${catchUp.remainingWorkdays}d${sinceSuffix}`
     : null;
   const tipRows = [
-    isUnreachable ? `🚨 OUT OF REACH: requires ${fmtHm(catchUp.requiredToday)}/day (>24h) · clamped to 10h focus` : null,
+    isUnreachable ? `🚨 OUT OF REACH: requires ${fmtHm(catchUp.requiredToday)}/day (>24h); no hidden lower clamp` : null,
     deficitRow,
     `💵 ${usd(dailyMinutes)} / $${targetUsd.toFixed(0)} today (${pctToday}%)`,
     plan.need <= 0
@@ -215,14 +213,14 @@ export const DailyTargetsChip = ({
   // the hidden always-full measurer with IDENTICAL styling, so `full.offsetWidth`
   // is exactly the width the chip would have with every pair shown.
   const mkUsd = (r) => (
-    <span key="usd" ref={r} style={pairStyle} title={`Earned today vs today's $ target${isUnreachable ? ' (clamped to 10h focus)' : ''}`}>
+    <span key="usd" ref={r} style={pairStyle} title="Earned today vs today's $ target">
       <span style={lblStyle}>💵</span>
       <span style={valStyle}>${earnedUsd.toFixed(2)}</span>
       <span style={tgtStyle}>/${targetUsd.toFixed(0)}</span>
     </span>
   );
   const mkTime = () => (
-    <span key="time" style={pairStyle} title={isUnreachable ? `On-call today vs 10h max shift focus (raw daily need: ${catchUp.requiredToday}m/d > 24h)` : `On-call today vs today's target (${dailyMin}m)`}>
+    <span key="time" style={pairStyle} title={isUnreachable ? `On-call today vs real unreachable daily need (${dailyMin}m/d > 24h)` : `On-call today vs today's target (${dailyMin}m)`}>
       <span style={lblStyle}>⏱</span>
       <span style={valStyle}>{fmtHm(dailyMinutes)}</span>
       <span style={tgtStyle}>/{fmtHm(dailyMin)}{isUnreachable ? ' ⚠️' : ''}</span>

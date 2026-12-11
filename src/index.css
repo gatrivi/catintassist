@@ -6738,6 +6738,10 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   text-align: left;
 }
 
+/* v4.236.0: enforce reading contract above inherited/local bubble tints. */
+.translated-bubble-row .bubble-col-source .bubble-line { color: #ffffff; }
+.translated-bubble-row .bubble-col-translation .bubble-line-translation { color: #a1a1aa; }
+
 .confidence-word {
   border-radius: 2px;
   transition: color 160ms ease, opacity 160ms ease;

@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.236.0',
+    id: 'dual-source-render-scoreboard-numbers',
+    highlightElementIds: [],
+    es: {
+      title: 'Dos fuentes sin duplicar + números que cuadran',
+      intro: 'AssemblyAI y Groq usan un solo socket EN+ES; transcripción blanca, traducción gris; objetivos diarios vuelven a usar una sola fórmula.',
+      sections: [{ heading: 'Qué cambió', bullets: ['Sin pares EN/ES que duplican audio ni cambian de lado.', 'DAILY NEED / Today / header coinciden.'] }],
+    },
+    en: {
+      title: 'Dual source without duplicates + matching numbers',
+      intro: 'AssemblyAI and Groq use one EN+ES socket; transcription white, translation grey; daily goals return to one shared formula.',
+      sections: [{ heading: 'What changed', bullets: ['No EN/ES pairs duplicating audio or flipping sides.', 'DAILY NEED / Today / header agree.'] }],
+    },
+  },
+  {
     version: '4.235.5',
     id: 'groq-quota-assemblyai-fallback',
     highlightElementIds: ['settings-stt-source'],
