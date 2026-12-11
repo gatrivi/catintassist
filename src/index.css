@@ -8834,3 +8834,34 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   to { color: inherit; text-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { .stm-char { animation: none !important; } }
+
+/* v4.235.4: call-end warning on the progress bar (no audio while transcribing) */
+.call-end-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.call-end-alert--level2 { border-color: rgba(251, 146, 60, 0.55); background: rgba(251, 146, 60, 0.16); color: #fdba74; }
+.call-end-alert--level3 { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+.call-end-alert__end {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 0.6rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.call-end-alert__end:hover { background: rgba(255, 255, 255, 0.12); }

@@ -198,3 +198,4 @@
 | 2026-12-10T15:59:46.656Z | 913b1d1 | docs local model eval |
 | 2026-12-10T16:10:15.464Z | 121027c | docs whisper.cpp probe blocked |
 | 2026-12-10T18:27:44.170Z | 938603a | v4.235.1 settings backdrop selection safe |
+| 2026-12-10T18:37:48.029Z | 4711ba4 | v4.235.2 notes autofocus expand |

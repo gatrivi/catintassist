@@ -13,6 +13,8 @@ import {
   readLocalSttUrl,
   readSttProvider,
   readLocalShadowEnabled,
+  readGatewayApiKey, // v4.235.5: Groq rate-limit fallback key check
+  saveSttProvider,   // v4.235.5: Groq rate-limit provider switch
 } from "../utils/sttProvider";
 import {
   classifyDeepgramClose,
@@ -71,7 +73,7 @@ import {
   recordLastConnect,
 } from "../utils/connectEvidence";
 import { traceCaptionArrayDiff } from "../utils/vanishTrace";
-import { updateVadLoudFrames, shouldWakeFromVad, shouldSpeechAutoStart } from "../utils/idleEar";
+import { updateVadLoudFrames, shouldWakeFromVad, shouldSpeechAutoStart, inRefractory } from "../utils/idleEar";
 import { isSoundboardAudioSuppressed } from "../utils/soundboardCallGuard";
 import { createUnthrottledInterval } from "../utils/workerInterval";
 import {
@@ -288,6 +290,7 @@ export const useDeepgram = () => {
   const langModeRef = useRef("auto");
   const languagePairRef = useRef(loadLanguagePair());
   const reconnectStreamRef = useRef(null);
+  const providerFallbackRef = useRef(null); // v4.235.5: one automatic provider fallback per call/connect
   const micTestModeRef = useRef(false);
   const streamSourceRef = useRef(null); // 'mic' | 'tab'
   const socketRefEn = useRef(null);
@@ -348,6 +351,7 @@ export const useDeepgram = () => {
   const earWakeTimerRef = useRef(null);
   // Guards the re-arm path against re-entering itself through onclose.
   const earRearmingRef = useRef(false);
+  const earReturnHandlerRef = useRef(null); // v4.235.3: warm-on-return handler (window focus / visibility)
   // enterIdleEar is defined below the wake path; bridged for the orphan timer.
   const enterIdleEarRef = useRef(null);
   // A live call on EITHER truth — the hook's own stream flag or the session's.
@@ -398,6 +402,7 @@ export const useDeepgram = () => {
   const keepaliveIntervalRef = useRef(null);
   // ── IDLE EAR (v4.92.0): always-on speech detection between calls ──
   const idleEarActiveRef = useRef(false);
+  const lastStopAtRef = useRef(0); // v4.235.3: 10s refractory after STOP (call-end chimes can't restart)
   const idleKeepAliveRef = useRef(null);
   const vadIntervalRef = useRef(null);
   const vadCtxRef = useRef(null);
@@ -1743,6 +1748,28 @@ export const useDeepgram = () => {
               received?.error?.code ||
               received?.description ||
               JSON.stringify(received?.error || received);
+            // v4.235.5: Groq daily/RPM quota exhausted. Auto-switch to
+            // AssemblyAI when its key is saved; otherwise say exactly what
+            // unblocks transcription. Never kill the call just for this.
+            const groqRateLimit =
+              received?.error?.code === "groq_rate_limit" ||
+              /Groq HTTP 429|Rate limit reached/i.test(String(errText || ""));
+            if (groqRateLimit && readSttProvider() === "groq") {
+              if (!providerFallbackRef.current) {
+                const aaiKey = readGatewayApiKey("assemblyai");
+                if (aaiKey) {
+                  providerFallbackRef.current = "assemblyai";
+                  saveSttProvider("assemblyai");
+                  reconnectStreamRef.current?.("groq-rate-limit-fallback");
+                  setConnectionMessage("Groq quota exhausted — switched to AssemblyAI.");
+                } else {
+                  providerFallbackRef.current = "no-provider";
+                  setConnectionMessage("Groq quota exhausted (2000/day). Paste an AssemblyAI key in Settings → STT source, then reconnect.");
+                }
+                syncConnectProgress({ lastError: String(errText || "").slice(0, 220) });
+              }
+              return;
+            }
             if (isLikelyApiKeyRejected(errText)) {
               catError("[Deepgram:key] API KEY REJECTED", received);
               const msg = deepgramKeyRejectedMessage();
@@ -1840,20 +1867,21 @@ export const useDeepgram = () => {
               : lang;
           const laneSide = laneSideForLang(socketLaneLang, pair);
 
-          // v4.87.2: live refs — this closure may predate the auto-start it
-          // triggers, so state reads here are stale by one call.
+      // v4.87.2: live refs — this closure may predate the auto-start it
+      // triggers, so state reads here are stale by one call.
           // v4.123.0 fix B: ANY audible transcript starts the call — a mumbled
           // low-confidence opener is still intake. Confidence >0.4 stays the
           // gate for billing/activity signals only.
           if (isActiveLiveRef.current) {
             if (confidence > 0.4) notifySpeechDuringCall();
           } else if (
-            !isSoundboardAudioSuppressed() &&
-            shouldSpeechAutoStart({
-              transcript,
-              isActive: isActiveLiveRef.current,
-              isZombie: isZombieCallLiveRef.current,
-            })
+          !isSoundboardAudioSuppressed() &&
+          !inRefractory(lastStopAtRef.current) && // v4.235.3
+          shouldSpeechAutoStart({
+            transcript,
+            isActive: isActiveLiveRef.current,
+            isZombie: isZombieCallLiveRef.current,
+          })
           ) {
             if (trySpeechAutoStart()) {
               shouldCaptureCaptionsRef.current = true;
@@ -1894,7 +1922,9 @@ export const useDeepgram = () => {
             setLastDataTime(lastDataPaintAtRef.current);
           }
           lastTextAtRef.current = Date.now();
-          if (isCallDetectionEnabled && confidence > 0.4) {
+          // v4.235.4: call-end silence tracking must run whenever STT hears
+          // speech; it must NOT depend on the separate call-detection switch.
+          if (confidence > 0.4) {
             // Hold music/announcements heard WHILE holding are more of the
             // same hold — not the provider returning. Only the silence clock
             // is shielded so auto-resume can't fire on music.
@@ -2240,6 +2270,12 @@ export const useDeepgram = () => {
     earWakeTimerRef.current = null;
     try { vadCtxRef.current?.close(); } catch (_) {}
     vadCtxRef.current = null;
+    // v4.235.3: tear down warm-on-return listeners
+    if (earReturnHandlerRef.current) {
+      try { window.removeEventListener('focus', earReturnHandlerRef.current); } catch (_) {}
+      try { document.removeEventListener('visibilitychange', earReturnHandlerRef.current); } catch (_) {}
+      earReturnHandlerRef.current = null;
+    }
   }, []);
   stopIdleEarRef.current = stopIdleEar;
 
@@ -2323,9 +2359,16 @@ export const useDeepgram = () => {
 
   /** Open a KeepAlive-only pair on the preserved stream. Never starts audio. */
   const openEarPair = useCallback(() => {
-    if (isGatewayStt()) return false; // v4.232.0: gateway: no warm pair (local saves CPU; AssemblyAI bills session time)
-    const API_KEY = getEffectiveDeepgramKey();
-    if (!API_KEY) return false;
+    // v4.235.3: gateway providers (local/groq/assemblyai) can hold a warm
+    // KeepAlive pair too. KeepAlive pings are NOT audio; no billing anywhere;
+    // AssemblyAI bills session TIME while sockets are open though — holding a
+    // warm AssemblyAI socket idle still bills. v4.232.0 said no warm pair for
+    // AssemblyAI; for AssemblyAI we keep that rule. Groq/local warm = $0.
+    const provider = readSttProvider();
+    if (provider === 'assemblyai') return false;
+    const gateway = isGatewayStt();
+    const API_KEY = gateway ? null : getEffectiveDeepgramKey();
+    if (!gateway && !API_KEY) return false;
     const stream = streamRef.current;
     if (!stream?.active || stream.getAudioTracks().length === 0) return false;
 
@@ -2350,10 +2393,12 @@ export const useDeepgram = () => {
 
     lanes.forEach(({ side, lang }) => {
       utteranceEndArmedRef.current[lang] = bias.utteranceEnd; // v4.197.0
-      const ws = new WebSocket(
-        buildListenUrl(lang, sttLatencyModeRef.current, bias),
-        ["token", API_KEY],
-      );
+      const ws = gateway
+        ? buildProviderSocket(lang, sttLatencyModeRef.current, bias) // v4.235.3: gateway warm pair
+        : new WebSocket(
+            buildListenUrl(lang, sttLatencyModeRef.current, bias),
+            ["token", API_KEY],
+          );
       ws.isEarPair = true;
       Object.assign(ws, earSocketHandlers(side, ws, multiMode));
       if (side === "En") socketRefEn.current = ws;
@@ -2629,17 +2674,14 @@ export const useDeepgram = () => {
 
   /** Enter idle-ear from stopRecording. Returns false → full disconnect. */
   const enterIdleEar = useCallback(() => {
-    // v4.98.0: autopilot also needs the ear open between calls (it listens
-    // for the bridge/disconnect phrases, which arrive as transcripts).
-    // v4.172.0: the shift ear keeps the pair warm with neither flag on — no
-    // recorder, no audio, no cost; it exists so the next press/wake starts from
-    // an open socket instead of a cold handshake.
-    if (
-      !speechAutoConnectRef.current &&
-      !callAutopilotRef.current &&
-      !shiftEarEnabledRef.current
-    )
-      return false;
+    // v4.235.3: service stays CONNECTED while the app is open — always keep
+    // the socket pair warm after a call (KeepAlive pings only; no recorder;
+    // no audio; no billing). Auto-START on speech still needs its own
+    // speechAutoConnect / autopilot flag (see wakeFromIdleEar). Stopping
+    // start/stop only stops tracking + transcription capture, not the pipe.
+    // AssemblyAI exception: it bills session time, so don't hold it idle
+    // (original v4.232.0 rule); it reconnects on the next press/speech.
+    if (readSttProvider() === 'assemblyai') return false;
     const stream = streamRef.current;
     if (!stream?.active || stream.getAudioTracks().length === 0) return false;
     ensureToneMonitor(stream);
@@ -2823,6 +2865,33 @@ export const useDeepgram = () => {
     } catch (e) {
       critLog("warn", "idle ear VAD unavailable", { err: String(e) });
     }
+
+    // v4.235.3: WARM-ON-RETURN. You left >idle-release, or just came back;
+    // when the operator returns to the app (window focus / tab visible),
+    // re-open the warm pair if it was released. No recorder; no audio;
+    // no call start. No-op mid-call or while the sockets are fine.
+    const rewarmOnReturn = () => {
+      if (!idleEarActiveRef.current || isCallLive()) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const anyOpen = socketRefEn.current?.readyState === 1 || socketRefEs.current?.readyState === 1;
+      const anyConnecting = socketRefEn.current?.readyState === 0 || socketRefEs.current?.readyState === 0;
+      if (anyOpen || anyConnecting) return;
+      if (!earSocketsOpenedAtRef.current) {
+        earLastBusyAtRef.current = Date.now();
+        earRearmsRef.current = 0;
+        openEarPairRef.current?.();
+        return;
+      }
+      // sockets died but flag still set: trigger re-arm
+      openEarPairRef.current?.();
+    };
+    if (earReturnHandlerRef.current) {
+      try { window.removeEventListener("focus", earReturnHandlerRef.current); } catch (_) {}
+      try { document.removeEventListener("visibilitychange", earReturnHandlerRef.current); } catch (_) {}
+    }
+    earReturnHandlerRef.current = rewarmOnReturn;
+    window.addEventListener("focus", rewarmOnReturn);
+    document.addEventListener("visibilitychange", rewarmOnReturn);
     return true;
   }, [speechAutoConnectRef, callAutopilotRef, ensureToneMonitor, stopIdleEar, syncConnectProgress, closeConnections, critLog, setSttLive, clearWatchdog, clearKeepalive, handPairToEar]);
   enterIdleEarRef.current = enterIdleEar;
@@ -2834,6 +2903,8 @@ export const useDeepgram = () => {
     // auto-start the next call. Falls back to full disconnect when idle-ear
     // is off or the stream is gone. Stream tracks stay preserved either way.
     isActiveRef.current = false;
+    lastStopAtRef.current = Date.now(); // v4.235.3: 10s refractory — call-end chimes can't restart
+    providerFallbackRef.current = null; // v4.235.5: next call can choose provider again
     turnWordsBaseRef.current = 0;
     currentTurnIdRef.current = null;
     endSttSession();

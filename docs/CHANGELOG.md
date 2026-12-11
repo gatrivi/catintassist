@@ -2,6 +2,32 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.235.5 - Groq quota exhausted (2000 RPD): automatic AssemblyAI fallback
+
+- **Root cause observed live:** Groq `whisper-large-v3-turbo` returns HTTP 429 `requests per day (RPD): Limit 2000, Used 2000`; every speech chunk is dropped; app stays silently connected. Fix can't restore provider quota; it removes dead air.
+- **Gateway (`server.py`):** Groq HTTP 429 chunk failures send `{type:Error,error:{code:'groq_rate_limit'}}` to the app (still log + drop chunk; no retry storm). `send_error(..., code)`.
+- **App (`useDeepgram.js`, `sttProvider`):** on `groq_rate_limit` / Groq 429, if provider `groq` + **AssemblyAI key saved**, switch `saveSttProvider('assemblyai')`, `reconnectStream('groq-rate-limit-fallback')`, message `Groq quota exhausted — switched to AssemblyAI.`. No saved AssemblyAI key → keep call open + plain message: paste AssemblyAI key in Settings → STT source + reconnect. One automatic fallback per call; call not failed. **AssemblyAI still needs valid key + service reachable; it doesn't restore Groq quota.**
+- **Tests:** gateway error shape; app auto-switch + no-key cases; full jest + build. **Restart app + gateway only between calls; reload app provider reads at CONNECT.**
+
+## v4.235.4 - Progress-bar call-end warning + accurate silence tracking
+
+- **Progress bar (`DashboardHeader.js`, `callEndGuard.js`, `index.css`):** `#compact-call-goal-meter` shows `Call ended? no audio Xm`, existing SilenceGuardian tiers (2m/4m/6m), auto-end countdown to 7m when STT connected, `auto-end paused` otherwise; amber→orange→red; one-click **End** (`onStopAudio`). Hidden mid-hold/avail. Pure `callEndWarning`. Full jest.
+- **Root cause fixed (`useDeepgram.js`):** `updateActivity()` (silence clock `lastActivityTime`) was only updated when separate **call-detection** was ON. Now every confidence>0.4 transcript refreshes silence unless hold-shielded; call-end warnings/auto-end can't claim silence during real speech. `startSession` already refreshes at call start.
+- **Existing auto-end kept + exposed:** `shouldAutoEndGhostCall` at `GHOST_CALL_SILENCE_SECONDS=420` requires confirmed silence + promptCount + STT connected + not hold + not avail; it runs `onStopAudio`, `stopSession`, `startBreak`. Prevent inflated income/minutes; still doesn't distinguish real quiet vs forgotten call, hence visible warning + End.
+- **Also in this build (v4.235.3, pending):** phantom hallucination filters + refractory + always-warm + cat CONNECT (see v4.235.3).
+
+## v4.235.3 - Call-end phantom loop killed + cat icon starts + always-connected
+
+**1. Phantom "Thank you. / Muchas gracias. / Bell Rings / Music / . …" loop after call end — root cause + 3 layers:**
+- Root cause: idle-ear keeps a call pair warm + feeds any loud in-call audio; at STOP recorder stops but call sockets remain; clinic/call chimes + silence hallucinations produce stock phrases; `shouldSpeechAutoStart` accepted ANY non-empty transcript → `trySpeechAutoStart` starts a phantom call → endless. Live log proof: 14,251 silence drops vs 949 posts, ~60s cadence.
+- **Gateway (`server.py`):** `filter_no_speech` — Groq `verbose_json` segments with `no_speech_prob ≥ 0.6` are dropped; `text` rebuilt; no-op when `segments` missing/empty. Tests in `test_gateway.py`.
+- **Auto-start (`idleEar.js`):** `isSilenceHallucination` blocks whole-content known silence phrases (thank you, gracias, music, bell rings, beep, pitido, music…), punctuation-only; `inRefractory` (`STOP_REFACTORY_MS=10_000`) blocks waking 10 s after STOP; real words inside real sentences still pass. `useDeepgram` `lastStopAtRef` + `inRefractory` in `shouldSpeechAutoStart` call. Tests.
+- **Already at gateway:** quiet-chunk gate; webm header safety untouched.
+
+**2. Cat icon:** `handleLogoBack` (`DashboardHeader.js`) — no alt view + no call + not zombie → `connectOnSingle()` (= CONNECT); alt view open → restore only; mid-call → scroll only. Tests.
+
+**3. Always connected while app open:** `enterIdleEar` no longer requires speechAutoConnect/autopilot/shiftEar — after a call, warm pair stays; recorder off; KeepAlive only; no audio. `openEarPair` supports **gateway** (`local`/`groq`) KeepAlive warm pair (no auth, no audio; nothing to bill); `AssemblyAI` excluded (bills session time) as before. 60-min idle `releaseEarPair` kept; `rewarmOnReturn` (window `focus` + `visibilitychange`, not in-call) re-opens released/dead pair. `closeConnections` + app close still disconnect; provider `assemblyai` uses old close-on-stop. **Auto-START on speech still needs its own speechAutoConnect/autopilot flag;** first attach needs one press; ended tab share can't resurrect. Tests adjusted + full jest green.
+
 ## v4.235.2 - Session notes: ready-to-type on app focus + expand over sound greetings
 
 - **Auto-focus (`NotePad.js`):** when the app window regains focus (window `focus` + `visibilitychange`), session notes takes the keyboard — in 0 ms. Conditional: never steals focus from a field you are already typing in (any input/textarea/select/contenteditable); harmless when notes are closed. No select-all (would destroy existing notes on first keystroke).

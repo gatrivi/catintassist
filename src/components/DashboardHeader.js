@@ -5,6 +5,7 @@ import { useRewardAudio } from '../hooks/useRewardAudio';
 import { useSession } from '../contexts/SessionContext';
 import { useAudioSettings } from '../contexts/AudioSettingsContext';
 import { formatTime } from './HeaderWidgets';
+import { callEndWarning } from '../utils/callEndGuard'; // v4.235.4: progress-bar call-end warning
 import {
   CoffeeIcon,
   ChevronDownIcon,
@@ -403,13 +404,19 @@ const SessionControlsSticky = React.memo(({
   // v4.100.0: cat logo = "take me back to transcription".
   // v4.113.0: also exits the Goal Tracking view.
   // Exits Soundboard Studio if open, then scrolls the transcript into view.
+  // v4.235.3: pressing the cat with NO call and no alt view STARTS transcription
+  // (same path as CONNECT); mid-call it only returns to the working view.
   const handleLogoBack = () => {
+    const altViewOpen = !!(soundboardOpen || goalsOpen);
     try {
       if (soundboardOpen && onOpenSoundboard) onOpenSoundboard();
     } catch (_) {}
     try {
       if (goalsOpen && onOpenGoalsView) onOpenGoalsView(); // toggle back to work view
     } catch (_) {}
+    if (!altViewOpen && !isActive && !isZombieCall && typeof connectOnSingle === 'function') {
+      try { connectOnSingle(); } catch (_) {}
+    }
     try {
       const el = document.getElementById('main-transcript') || document.querySelector('.transcription-pane');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
@@ -1284,6 +1291,30 @@ export const DashboardHeader = ({
   const headerCallCompact = (isActive || isZombieCall) && !callModeExpanded;
   // v4.88.5: meter-only HUD — 3rd mode during calls (compact / expanded / meter)
   const meterOnlyMode = headerCallCompact && hudMeterOnly;
+
+  // v4.235.4: expose existing SilenceGuardian idle tiers on the progress bar,
+  // with a one-click End, so a forgotten call doesn't silently inflate money.
+  const [callEndSilenceSecs, setCallEndSilenceSecs] = useState(0);
+  useEffect(() => {
+    if ((!isActive && !isZombieCall) || isHold || isOnAvail || !lastActivityTime) {
+      setCallEndSilenceSecs(0);
+      return;
+    }
+    const tick = () => {
+      const secs = Math.max(0, (Date.now() - lastActivityTime) / 1000);
+      setCallEndSilenceSecs(secs);
+    };
+    tick();
+    const iv = setInterval(tick, 1000);
+    return () => clearInterval(iv);
+  }, [isActive, isZombieCall, isHold, isOnAvail, lastActivityTime]);
+  const callEndWarn = callEndWarning({
+    silenceSecs: callEndSilenceSecs,
+    isActive: isActive || isZombieCall,
+    isHold,
+    isOnAvail,
+    dgConnected: connectionState === 'connected',
+  });
   const toggleMeterHud = useCallback(() => {
     setHudMeterOnly((v) => {
       if (!v) setCallModeExpanded(false); // entering meter mode always starts from compact
@@ -3832,6 +3863,27 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
           <span className="compact-call-goal-meter__readout" aria-hidden="true">
             <b>ON {formatTime(totalOnCallSeconds)}</b><span>OFF {formatTime(totalOffCallSeconds)}</span><span>LEFT {formatTime(compactShiftRemainingSeconds)}</span>
           </span>
+          {callEndWarn && (
+            <span
+              className={`call-end-alert call-end-alert--level${callEndWarn.level}`}
+              role="status"
+              aria-live="polite"
+              title="No audio on a live call. Press End if the call is over — otherwise minutes/income keep counting."
+            >
+              Call ended? no audio {formatTime(callEndWarn.silenceSecs)}
+              {callEndWarn.autoEndInSecs != null
+                ? ` · auto-end in ${formatTime(callEndWarn.autoEndInSecs)}`
+                : ' · auto-end paused'}
+              <button
+                type="button"
+                className="call-end-alert__end"
+                onClick={(e) => { e.stopPropagation(); onStopAudio?.(); }}
+                aria-label="End transcription"
+              >
+                End
+              </button>
+            </span>
+          )}
           <div className="compact-call-goal-meter__track" aria-hidden="true">
             {compactWorkdaySegments.map((segment) => (
               <span

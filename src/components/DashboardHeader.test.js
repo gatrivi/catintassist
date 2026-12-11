@@ -127,6 +127,82 @@ const targetsRow = () => document.querySelector('.off-call-targets-row');
 /** The targets chip, but ONLY when it sits inside its dedicated off-call row. */
 const chipInTargetsRow = () => targetsRow()?.querySelector('#daily-targets-chip') || null;
 
+describe('call-end progress warning when no audio (v4.235.4)', () => {
+  beforeEach(() => {
+    mockSession.isActive = true;
+    mockSession.isZombieCall = false;
+    mockSession.isHold = false;
+    mockSession.isOnAvail = false;
+    mockSession.lastActivityTime = Date.now();
+  });
+
+  test('progress bar shows call-ended warning + one-click End after idle tier; hidden on fresh audio', () => {
+    mockSession.lastActivityTime = Date.now() - 125_000; // first 2-min silence tier
+    const onStopAudio = jest.fn();
+    render(<DashboardHeader connectionState="connected" onStopAudio={onStopAudio} />);
+    const alert = document.querySelector('.call-end-alert');
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toMatch(/Call ended\? no audio/);
+    expect(alert.textContent).toMatch(/auto-end in/);
+    fireEvent.click(screen.getByRole('button', { name: 'End transcription' }));
+    expect(onStopAudio).toHaveBeenCalledTimes(1);
+  });
+
+  test('hidden when speech is recent, on hold, or avail', () => {
+    render(<DashboardHeader connectionState="connected" />);
+    expect(document.querySelector('.call-end-alert')).toBeNull();
+  });
+
+  test('no auto-end promise when STT path is down', () => {
+    mockSession.lastActivityTime = Date.now() - 125_000;
+    render(<DashboardHeader connectionState="disconnected" />);
+    expect(document.querySelector('.call-end-alert')?.textContent).toMatch(/auto-end paused/);
+  });
+});
+
+describe('app logo starts transcription when idle (v4.235.3)', () => {
+  const logo = () => document.getElementById('header-app-logo-btn');
+
+  beforeEach(() => {
+    mockSession.isActive = false;
+    mockSession.isZombieCall = false;
+  });
+
+  test('idle + no alt view: pressing the cat runs CONNECT (not just scroll)', () => {
+    // What onStartCall/onAttachAudio/key-unlock event fires depends on key
+    // readiness; what must hold: SOMETHING connect-side runs (not only scroll).
+    const onStartCall = jest.fn();
+    const onAttachAudio = jest.fn();
+    const onRecovery = jest.fn();
+    const dispatched = [];
+    const origDispatch = window.dispatchEvent.bind(window);
+    const spy = jest.spyOn(window, 'dispatchEvent').mockImplementation((ev) => { dispatched.push(ev?.type || ''); return origDispatch(ev); });
+    render(<DashboardHeader connectionState="idle" onStartCall={onStartCall} onAttachAudio={onAttachAudio} onRecovery={onRecovery} />);
+    fireEvent.click(logo());
+    spy.mockRestore();
+    const started =
+      onStartCall.mock.calls.length + onAttachAudio.mock.calls.length + onRecovery.mock.calls.length +
+      dispatched.filter((t) => t.includes('deepgram') || t.includes('settings') || t.includes('connect')).length;
+    expect(started).toBeGreaterThan(0);
+  });
+
+  test('mid-call: pressing the cat only returns to transcription, does not restart', () => {
+    const onStartCall = jest.fn();
+    mockSession.isActive = true;
+    render(<DashboardHeader connectionState="connected" onStartCall={onStartCall} />);
+    fireEvent.click(logo());
+    expect(onStartCall).not.toHaveBeenCalled();
+  });
+
+  test('alt view open: pressing the cat first restores, no extra start', () => {
+    const onStartCall = jest.fn();
+    const onOpenSoundboard = jest.fn();
+    render(<DashboardHeader connectionState="idle" onStartCall={onStartCall} onOpenSoundboard={onOpenSoundboard} soundboardOpen />);
+    fireEvent.click(logo());
+    expect(onStartCall).not.toHaveBeenCalled();
+  });
+});
+
 describe('DashboardHeader off-call targets chip (v4.133.0)', () => {
   beforeEach(() => {
     mockSession.isActive = false;

@@ -23,6 +23,31 @@ export const hasSpeechText = (transcript) =>
 
 /** Off-call start gate: audible text + not active + not zombie. Confidence
  * is deliberately NOT part of this gate — it stays for billing/activity
- * signals only (useDeepgram keeps the >0.4 checks there). */
+ * signals only (useDeepgram keeps the >0.4 checks there). v4.235.3: still
+ * refuses known silence hallucinations (stock phrases on beeps/music). */
 export const shouldSpeechAutoStart = ({ transcript, isActive, isZombie }) =>
-  hasSpeechText(transcript) && !isActive && !isZombie;
+  hasSpeechText(transcript) && !isSilenceHallucination(transcript) && !isActive && !isZombie;
+
+// Phrases Whisper/Groq hallucinate on silence, beeps, hold music, chimes.
+// Blocked ONLY when they are the whole content. CONNECT always works.
+const SILENCE_HALLUCINATIONS = new Set([
+  'thank you', 'thanks', 'thank you for watching', 'thanks for watching',
+  'you', 'u', 'tu', 'tú', 'muchas gracias', 'gracias', 'gracias por ver',
+  'music', 'música', 'musica', 'beep', 'pitido', 'bell rings', 'suena la campana',
+  'silence', 'silencio', 'bye', 'goodbye', 'adios', 'adiós',
+]);
+const norm = (s) =>
+  String(s || '').toLowerCase().trim()
+    .replace(/^[.!?,;:…\-\s]+/u, '')
+    .replace(/[.!?,;:…\-\s]+$/u, '');
+export const isSilenceHallucination = (transcript) => {
+  const t = norm(transcript);
+  if (!t) return true;             // punctuation-only counts as no speech
+  if (!/[a-z0-9áéíóúñ]/i.test(t)) return true;
+  return SILENCE_HALLUCINATIONS.has(t);
+};
+
+/** Post-STOP refractory (ms): call-end chimes/beeps can't wake a new call. */
+export const STOP_REFACTORY_MS = 10_000;
+export const inRefractory = (stoppedAtMs, nowMs = Date.now(), ms = STOP_REFACTORY_MS) =>
+  Number(stoppedAtMs) > 0 && nowMs - stoppedAtMs < ms;

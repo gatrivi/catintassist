@@ -4,6 +4,7 @@ Run:  .venv\\Scripts\\python.exe test_gateway.py   (from scripts\\local-whisper)
 Exits non-zero on the first failed assert.
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -165,6 +166,19 @@ def test_pcm_loudest_window_rms():
     assert server.pcm_loudest_window_rms(quiet) < server.GROQ_MIN_RMS
 
 
+def test_send_error_code_shape():
+    sent = []
+
+    class WS:
+        async def send(self, payload):
+            sent.append(json.loads(payload))
+
+    asyncio.run(server.send_error(WS(), "Groq HTTP 429", "groq_rate_limit"))
+    assert sent == [{"type": "Error", "error": {"message": "Groq HTTP 429", "code": "groq_rate_limit"}}]
+    asyncio.run(server.send_error(WS(), "plain"))
+    assert sent[-1] == {"type": "Error", "error": {"message": "plain"}}
+
+
 def test_is_soft_speech_drop():
     # v4.233.2: pure silence (< SILENCE_RMS) clears silently; soft speech
     # (SILENCE_RMS..GROQ_MIN_RMS) is logged; at/above the gate it posts.
@@ -173,6 +187,28 @@ def test_is_soft_speech_drop():
     assert server.is_soft_speech_drop(server.SILENCE_RMS) is True
     assert server.is_soft_speech_drop(server.GROQ_MIN_RMS - 1) is True
     assert server.is_soft_speech_drop(server.GROQ_MIN_RMS) is False
+
+
+def test_filter_no_speech():
+    # v4.235.3: segments flagged no-speech are removed; text rebuilt; no-op cases.
+    segs = [
+        {"text": " Thank you.", "no_speech_prob": 0.9},
+        {"text": " Patient has pain.", "no_speech_prob": 0.1},
+        {"text": " Hello.", "no_speech_prob": 0.59},
+    ]
+    out = server.filter_no_speech({"text": "Thank you. Patient has pain. Hello.", "segments": segs})
+    assert out["segments"] == segs[1:]
+    assert out["text"] == "Patient has pain. Hello."
+    # nothing filtered -> unchanged; missing segments -> unchanged
+    same = {"text": "hi", "segments": [{"text": "hi", "no_speech_prob": 0.1}]}
+    assert server.filter_no_speech(same) is same
+    nofield = {"text": "hi"}
+    assert server.filter_no_speech(nofield) is nofield
+    # absent no_speech_prob treated as keep
+    partial = {"text": "a b", "segments": [{"text": "a"}, {"text": "b", "no_speech_prob": 0.95}]}
+    out2 = server.filter_no_speech(partial)
+    assert out2["text"] == "a"
+    print("ok test_filter_no_speech")
 
 
 def test_groq_token_bucket():
@@ -227,6 +263,7 @@ def test_post_with_dns_retry():
 
 
 if __name__ == "__main__":
+    test_filter_no_speech()
     test_parse_query()
     test_pcm_to_wav()
     test_build_groq_multipart()
@@ -243,6 +280,7 @@ if __name__ == "__main__":
     test_pcm_rms_and_gate()
     test_pcm_loudest_window_rms()
     test_is_soft_speech_drop()
+    test_send_error_code_shape()
     test_groq_token_bucket()
     test_post_with_dns_retry()
-    print("PASS test_gateway (18 tests)")
+    print("PASS test_gateway (20 tests)")

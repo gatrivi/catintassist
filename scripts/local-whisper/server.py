@@ -242,6 +242,26 @@ def is_soft_speech_drop(win_rms: float) -> bool:
 # Real phone speech sits far above it; Groq has no VAD param to do this for us.
 GROQ_MIN_RMS = 350.0
 
+# v4.235.3: drop segments Whisper itself flags as likely no-speech. On beeps /
+# music / silence Groq hallucinates stock phrases ("Thank you.", "Gracias.");
+# those usually arrive with high no_speech_prob — don't forward them at all.
+GROQ_NO_SPEECH_DROP = 0.6
+
+
+def filter_no_speech(data):
+    """Remove verbose_json segments whose no_speech_prob >= threshold, rebuild
+    top-level `text`. No-op when `segments` is missing/empty."""
+    segs = data.get("segments")
+    if not isinstance(segs, list) or not segs:
+        return data
+    kept = [s for s in segs if float(s.get("no_speech_prob") or 0.0) < GROQ_NO_SPEECH_DROP]
+    if len(kept) == len(segs):
+        return data
+    out = dict(data)
+    out["segments"] = kept
+    out["text"] = "".join(str(s.get("text") or "") for s in kept).strip()
+    return out
+
 
 def parse_groq_response(data):
     """Groq verbose_json → the {text, confidence, language} shape the ticker uses."""
@@ -318,7 +338,7 @@ def transcribe_groq(pcm: bytes, lang, key=None):
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", "replace")[:300]
         raise RuntimeError(f"Groq HTTP {err.code}: {detail}") from err
-    res = parse_groq_response(data)
+    res = parse_groq_response(filter_no_speech(data))
     res["ms"] = ms
     if is_language_mismatch(lang, res.get("language")):
         return {"text": "", "confidence": 0.0, "language": res["language"],
@@ -470,10 +490,13 @@ def max_buffer_for(provider):
     return 2.0 if provider == "groq" else MAX_BUFFER_SEC
 
 
-async def send_error(websocket, message):
+async def send_error(websocket, message, code=None):
     print(f"[gateway] {message}")
+    error = {"message": message}
+    if code:
+        error["code"] = code
     try:
-        await websocket.send(json.dumps({"type": "Error", "error": {"message": message}}))
+        await websocket.send(json.dumps({"type": "Error", "error": error}))
     except Exception:
         pass
 
@@ -637,6 +660,15 @@ async def handle(websocket, path_arg=None):
                 # (0.4s) spams the provider (403/429 log flood) and starves
                 # the other socket behind the executor lock.
                 print(f"[{provider}] transcribe error (chunk dropped): {err}")
+                # v4.235.5: tell the app Groq's quota is exhausted; it can
+                # auto-switch providers. One event per failed chunk is fine —
+                # app switches on first. No silent dead air.
+                err_text = str(err)
+                if provider == "groq" and ("Groq HTTP 429" in err_text or "Rate limit reached" in err_text):
+                    try:
+                        await send_error(websocket, err_text[:300], "groq_rate_limit")
+                    except Exception:
+                        pass
                 del buf[:len(snapshot)]
                 audio_seconds += len(snapshot) / BYTES_PER_SEC
                 last_interim_len = 0

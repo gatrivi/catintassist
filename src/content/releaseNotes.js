@@ -25,6 +25,63 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.235.5',
+    id: 'groq-quota-assemblyai-fallback',
+    highlightElementIds: ['settings-stt-source'],
+    es: {
+      title: 'Si Groq agota sus 2000/día, pasa a AssemblyAI',
+      intro: 'Cuando Groq responde 429 RPD, la app cambia sola a AssemblyAI si tu key está guardada; si no, dice exactamente qué pegar.',
+      sections: [{ heading: 'Qué no arregla', bullets: ['No restaura cuota de Groq; cambia de motor.', 'AssemblyAI necesita key válida.'] }],
+    },
+    en: {
+      title: 'If Groq hits 2000/day, switch to AssemblyAI',
+      intro: 'On a Groq 429 RPD response, the app auto-switches to AssemblyAI when your key is saved; otherwise it says exactly what to paste.',
+      sections: [{ heading: 'What it can’t', bullets: ['It can’t restore Groq quota; it changes engine.', 'AssemblyAI needs a valid key.'] }],
+    },
+  },
+  {
+    version: '4.235.4',
+    id: 'call-end-progress-warning',
+    highlightElementIds: ['compact-call-goal-meter'],
+    es: {
+      title: 'La barra avisa si te olvidaste de terminar',
+      intro: 'Si hay llamada pero no hay audio 2m, la barra dice "Call ended?"; a los 7m se termina automáticamente si el silencio es real. Botón End de un click. El silencio ahora se mide por habla, no por Call Detection.',
+      sections: [{ heading: 'Protege', bullets: ['Minutos e ingreso no crecen en silencio.', 'No se cuenta como silencio si hay voz.'] }],
+    },
+    en: {
+      title: 'Progress bar warns when you forgot to end',
+      intro: 'With a live call and no audio for 2m, the bar says "Call ended?"; at 7m it auto-ends if silence is real. One-click End. Silence is tracked from speech, not the separate call-detection switch.',
+      sections: [{ heading: 'Protects', bullets: ['Minutes/income can\u2019t grow silently.', 'Speech resets the no-audio clock.'] }],
+    },
+  },
+  {
+    version: '4.235.3',
+    id: 'call-end-phantom-kill',
+    highlightElementIds: ['header-app-logo-btn'],
+    es: {
+      title: 'Se acabó el "Thank you." infinito al terminar',
+      intro: 'Silencio, pitidos o música al colgar ya no hacen que la app invente "Thank you." / "Muchas gracias." / "Bell Rings" y reabra llamadas. La conexión queda caliente pero no se transcribe; para empezar, pulsa CONNECT o el gato.',
+      sections: [{
+        heading: 'También',
+        bullets: [
+          'Pulsar el gato inicia la transcripción si no hay llamada.',
+          'Conexión siempre lista mientras la app está abierta (menos AssemblyAI, que cobra por sesión); al volver tras un rato se reconecta.',
+        ],
+      }],
+    },
+    en: {
+      title: 'The endless "Thank you." loop after calls is dead',
+      intro: 'Silence, beeps, or music when you hang up can no longer make the app invent "Thank you." / "Muchas gracias." / "Bell Rings" and reopen calls. The pipe stays warm but nothing is transcribed; press CONNECT or the cat to start.',
+      sections: [{
+        heading: 'Also',
+        bullets: [
+          'Pressing the cat starts transcription when no call is active.',
+          'Connection stays ready while the app is open (except AssemblyAI, which bills session time); returning re-warms it.',
+        ],
+      }],
+    },
+  },
+  {
     version: '4.235.2',
     id: 'notes-autofocus-expand',
     highlightElementIds: [],

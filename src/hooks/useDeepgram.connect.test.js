@@ -297,17 +297,19 @@ describe('CONNECT press vs the idle ear (v4.170.0)', () => {
     expect(result.current.connectionState).toBe('connected');
   });
 
-  it('a press never leaves a live stream behind on the Deepgram account', async () => {
+  it('a press leaves only a warm KeepAlive pair on stop (v4.235.3 always connected)', async () => {
     const { result } = renderHook(() => useDeepgram());
     const { fresh } = await pressAndOpen(result);
     await act(async () => {
       result.current.stopRecording();
     });
-    // Each press opens 2 streams; orphans count against the concurrency cap
-    // for ~10s, and past it Deepgram answers the new sockets with silence.
+    // Each press opens 2 streams. On stop, recorder stops but sockets stay
+    // warm (KeepAlive only, no audio, no billing); releasing to the account
+    // happens at idle-release / app close / provider that can't hold idle.
     expect(fresh.length).toBe(2);
-    expect(fresh.every((s) => s.saidGoodbye())).toBe(true);
-    expect(fresh.every((s) => s.closedWith === 1000)).toBe(true);
+    expect(fresh.every((s) => !s.saidGoodbye())).toBe(true);
+    expect(fresh.every((s) => s.closedWith === null)).toBe(true);
+    expect(result.current.sttLive).toBe(false);
   });
 });
 
@@ -708,6 +710,37 @@ describe('CONNECT never gets stuck in DG disconnected (v4.224.0)', () => {
     });
     expect(result.current.connectionState).toBe('error');
     expect(result.current.connectionMessage).toMatch(/ended/i);
+  });
+});
+
+describe('Groq quota exhausted auto-fallback (v4.235.5)', () => {
+  const groqRateLimit = {
+    type: 'Error',
+    error: { code: 'groq_rate_limit', message: 'Groq HTTP 429: Rate limit reached... requests per day (RPD): Limit 2000, Used 2000' },
+  };
+
+  it('auto-switches Groq → AssemblyAI when key saved; no retry storm', async () => {
+    localStorage.setItem('catint_stt_provider_v1', 'groq');
+    localStorage.setItem('catint_assemblyai_api_key_v1', 'aai_test_key');
+    const { result } = renderHook(() => useDeepgram());
+    const { fresh } = await pressAndOpen(result);
+    const groqSocket = fresh.find((s) => s.url.includes('provider=groq'));
+    expect(groqSocket).toBeTruthy();
+    await act(async () => { groqSocket.onmessage?.({ data: JSON.stringify(groqRateLimit) }); });
+    expect(localStorage.getItem('catint_stt_provider_v1')).toBe('assemblyai');
+    expect(result.current.connectionMessage).toMatch(/Groq quota exhausted.*AssemblyAI/);
+    expect(result.current.connectionState).not.toBe('error'); // call not killed
+  });
+
+  it('without an AssemblyAI key it says exactly what unblocks; provider unchanged', async () => {
+    localStorage.setItem('catint_stt_provider_v1', 'groq');
+    localStorage.removeItem('catint_assemblyai_api_key_v1');
+    const { result } = renderHook(() => useDeepgram());
+    const { fresh } = await pressAndOpen(result);
+    const groqSocket = fresh.find((s) => s.url.includes('provider=groq'));
+    await act(async () => { groqSocket.onmessage?.({ data: JSON.stringify(groqRateLimit) }); });
+    expect(localStorage.getItem('catint_stt_provider_v1')).toBe('groq');
+    expect(result.current.connectionMessage).toMatch(/AssemblyAI key/);
   });
 });
 

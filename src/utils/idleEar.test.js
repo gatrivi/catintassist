@@ -5,6 +5,9 @@ import {
   shouldSpeechAutoStart,
   IDLE_EAR_RMS_THRESHOLD,
   IDLE_EAR_TRIGGER_FRAMES,
+  isSilenceHallucination,
+  inRefractory,
+  STOP_REFACTORY_MS,
 } from './idleEar';
 
 describe('idleEar VAD wake rules', () => {
@@ -35,5 +38,23 @@ describe('idleEar VAD wake rules', () => {
     expect(shouldSpeechAutoStart({ transcript: '', ...idle })).toBe(false);
     expect(shouldSpeechAutoStart({ transcript: 'hi', isActive: true, isZombie: false })).toBe(false);
     expect(shouldSpeechAutoStart({ transcript: 'hi', isActive: false, isZombie: true })).toBe(false);
+  });
+
+  // v4.235.3: call-end phantom loop — stock hallucinations can't auto-start.
+  it('refuses known silence hallucinations + punctuation-only + known phrases', () => {
+    const idle = { isActive: false, isZombie: false };
+    for (const t of ['Thank you.', 'Thank you', 'Muchas gracias.', 'Gracias', 'Music', 'Música', 'BELL RINGS', 'Suena la campana', 'Beep.', 'Pitido', '...', '.', '…', 'you', 'tú', 'Silence', 'Silencio', 'Bye', 'Goodbye', 'Adiós']) {
+      expect(isSilenceHallucination(t)).toBe(true);
+      expect(shouldSpeechAutoStart({ transcript: t, ...idle })).toBe(false);
+    }
+    expect(isSilenceHallucination('mumbld name')).toBe(false);
+    expect(isSilenceHallucination('thank you, doctor Smith')).toBe(false); // real words inside
+    expect(isSilenceHallucination('')).toBe(true);
+  });
+
+  it('inRefractory blocks waking shortly after STOP, releases after the window', () => {
+    expect(inRefractory(1000, 1000 + STOP_REFACTORY_MS - 1)).toBe(true);
+    expect(inRefractory(1000, 1000 + STOP_REFACTORY_MS)).toBe(false);
+    expect(inRefractory(0, 5000)).toBe(false); // never stopped
   });
 });
