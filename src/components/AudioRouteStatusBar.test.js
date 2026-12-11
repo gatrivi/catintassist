@@ -78,6 +78,13 @@ describe('AudioRouteStatusBar compact strip (v4.165.0)', () => {
     expect(container.querySelector('#audio-route-zap-btn')).not.toBeNull();
   });
 
+  test('off-call disconnected reads DG ready, not a false call outage', () => {
+    const { container } = renderCompact({ isActive: false, connectionState: 'disconnected' });
+    const dg = container.querySelector('.audio-route-compact-proof__dg');
+    expect(dg?.textContent).toMatch(/DG ready/);
+    expect(dg?.textContent).not.toMatch(/DG disconnected/);
+  });
+
   // v4.167.0: these two buttons were this row's LAST two occupants, and they
   // were the only doors to those views anywhere in the app. They left so the
   // row could give up its width; Settings -> Studio is the door now (see

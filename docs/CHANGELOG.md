@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.237.0 - Dashboard clarity: today-left + pace direction + honest off-call status
+
+- **DAILY NEED:** shows per-workday pace + `left today`, separating `model.needPerDay` (remaining ÷ days left) from `model.needToday` (more minutes required today); prevents reading per-day pace as total today. No `600m` clamping reintroduced.
+- **MONTH PACE GAP:** prints `behind pace` / `ahead of pace` / `on pace`, resolving printed `−`=behind / `+`=ahead sign confusion; numeric formatting unchanged.
+- **Off-call status:** `AudioRouteStatusBar` `DG disconnected` reads `DG ready` when `!isActive && connectionState==='disconnected'`; in-call `DG disconnected`, `DG STUCK`, `DG QUIET`, errors, provider status unchanged.
+- **No layout redesign, no new hidden panels, no math changes.** Targeted + full jest + build; release notes.
+
 ## v4.236.1 - Scoreboard scheduled-pace consistency + no hidden lower targets
 
 - **MONTH PACE GAP:** legacy `expectedByToday` untouched. New `scheduledExpectedByToday` uses actual `workDays` rest schedule when known + no mid-month `goalSetAt`, matching `remainingWorkdays`. `buildRaceModel` uses `scheduledExpectedByToday ?? expectedByToday`. `MONTH PACE GAP` + `isInDeficit` use `scheduledDeficitMins ?? deficitMins`. Scheduled `DAILY NEED`, monthly `done`, `remaining`, `remainingWorkdays`, `requiredToday`, printed `formatGap`, `formatGapHours`, `MONTH PROGRESS` now reconcile. No invented calendar-day contradiction.

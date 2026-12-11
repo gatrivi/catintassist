@@ -334,9 +334,11 @@ export const AudioRouteStatusBar = ({
     ? 'DG STUCK ⚠'
     : stale
       ? 'DG QUIET ⚠'
-      : hasFreshText
-        ? 'TEXT ✓'
-        : `DG ${enOk && esOk ? 'EN/ES' : connectionState}`;
+        : hasFreshText
+          ? 'TEXT ✓'
+          : !isActive && connectionState === 'disconnected'
+            ? 'DG ready'
+            : `DG ${enOk && esOk ? 'EN/ES' : connectionState}`;
 
   const btn = {
     background: 'rgba(255,255,255,0.06)',

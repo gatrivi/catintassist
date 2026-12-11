@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.237.0',
+    id: 'dashboard-clarity',
+    highlightElementIds: [],
+    es: {
+      title: 'Dashboard más claro sin cambiar los números',
+      intro: 'DAILY NEED separa pace diario de lo que falta hoy; MONTH PACE GAP dice behind/ahead; off-call dice DG ready, no DG disconnected.',
+      sections: [{ heading: 'No cambia', bullets: ['Cálculos intactos.', 'No hay clamp a 600.'] }],
+    },
+    en: {
+      title: 'Clearer dashboard, same accurate numbers',
+      intro: 'DAILY NEED separates per-day pace from what is left today; MONTH PACE GAP says behind/ahead; off-call reads DG ready, not DG disconnected.',
+      sections: [{ heading: 'Unchanged', bullets: ['No math changes.', 'No hidden 600 clamp.'] }],
+    },
+  },
+  {
     version: '4.236.1',
     id: 'scoreboard-scheduled-pace',
     highlightElementIds: [],

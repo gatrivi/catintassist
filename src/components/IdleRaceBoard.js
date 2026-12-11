@@ -108,6 +108,9 @@ export const IdleRaceBoard = () => {
             <span className="race-board__hero-sub">
               {model.isUnreachable ? `🚨 ${fmt(model.needPerDay)}m/d · Out of reach` : `${fmt(model.needPerDay)}m / workday`}
             </span>
+            <span className="race-board__hero-sub">
+              {fmtHoursClean(model.needToday)} left today · per-day pace
+            </span>
           </div>
         </SmartTooltip>
 
@@ -126,6 +129,9 @@ export const IdleRaceBoard = () => {
             <span className="race-board__hero-label">MONTH PACE GAP</span>
             <b className="race-board__hero-val">{formatGapHours(model.gap)}</b>
             <span className="race-board__hero-sub">{formatGap(model.gap)} month-to-date</span>
+            <span className="race-board__hero-sub">
+              {model.gap > 30 ? 'behind pace' : model.gap < -30 ? 'ahead of pace' : 'on pace'}
+            </span>
           </div>
         </SmartTooltip>
 
