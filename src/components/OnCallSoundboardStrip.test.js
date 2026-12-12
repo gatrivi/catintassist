@@ -620,3 +620,71 @@ describe('v4.228.0 collapsed 1-tap quick fire, hotkeys, and remembered expand', 
     expect(screen.getByRole('button', { name: '⚙' })).toBeInTheDocument();
   });
 });
+
+describe('v4.238.0 readiness, problems filter, fixes, output test', () => {
+  test('NO FILE slots are marked; Problems only hides ready/untested; Record opens Editor', async () => {
+    const onOpenGreetingEditor = jest.fn();
+    const recorded = clip();
+    loadFile.mockImplementation(async (key) => (key === 'intake' ? recorded : null));
+    const view = await renderStrip({ onOpenGreetingEditor });
+    expand();
+
+    expect(screen.getAllByText('No file').length).toBeGreaterThan(0);
+    const problemCount = Number(screen.getByRole('button', { name: /Problems \d+/ }).textContent.replace(/\D+/g, '')) || 0;
+    expect(problemCount).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Problems \d+/ }));
+    expect(screen.queryByText('Untested')).not.toBeInTheDocument();
+    expect(screen.getAllByText('No file').length).toBeGreaterThan(0);
+
+    const noFileTile = view.container.querySelector('.on-call-sb-tile.is-missing');
+    fireEvent.click(noFileTile);
+    fireEvent.click(screen.getByRole('button', { name: 'Record' }));
+    expect(onOpenGreetingEditor).toHaveBeenCalled();
+  });
+
+  test('NO OUTPUT shows output picker + fix; selecting output enables retry', async () => {
+    const recorded = clip();
+    const changeSinkId = jest.fn();
+    loadFile.mockImplementation(async (key) => (key === 'greeting_en_morning' ? recorded : null));
+    getWorkSlot.mockReturnValue('morning');
+    settings.selectedSinkId = '';
+    settings.outputDevices = [{ deviceId: 'cable-in-1', label: 'VB out (CABLE Input)' }];
+    settings.changeSinkId = changeSinkId;
+    const view = await renderStrip();
+    expand();
+
+    const enTile = [...view.container.querySelectorAll('.on-call-sb-tile')].find((t) =>
+      !t.classList.contains('on-call-sb-pick-btn') && !t.classList.contains('is-missing'));
+    fireEvent.click(enTile);
+    expect(screen.getAllByText(/NOT SENT.*no caller output picked.*pick VB out/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Pick caller output')).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(retry).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Pick caller output'), { target: { value: 'cable-in-1' } });
+    expect(changeSinkId).toHaveBeenCalledWith('cable-in-1');
+  });
+
+  test('Test output reports HEARD honestly', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ blob: async () => new Blob(['tone'], { type: 'audio/wav' }) });
+    settings.playClipToSink.mockImplementation(async (_b, _v, opts) => { opts.onLevel(0.1); return { ok: true }; });
+    await renderStrip();
+    expand();
+    fireEvent.click(screen.getByRole('button', { name: 'Test output' }));
+    expect(await screen.findByText('HEARD ✓')).toBeInTheDocument();
+  });
+
+  test('Test output SILENT + UNMEASURED are never fake green', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ blob: async () => new Blob(['tone'], { type: 'audio/wav' }) });
+    await renderStrip();
+    expand();
+
+    settings.playClipToSink.mockImplementation(async (_b, _v, opts) => { opts.onLevel(0); return { ok: true }; });
+    fireEvent.click(screen.getByRole('button', { name: 'Test output' }));
+    expect(await screen.findByText('SILENT ✗')).toBeInTheDocument();
+
+    settings.playClipToSink.mockImplementation(async () => ({ ok: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test output' }));
+    expect(await screen.findByText('UNMEASURED')).toBeInTheDocument();
+    expect(screen.queryByText('HEARD ✓')).not.toBeInTheDocument();
+  });
+});

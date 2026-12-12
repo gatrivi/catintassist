@@ -221,6 +221,8 @@ export const SessionProvider = ({ children }) => {
   const [dailyTimeline, setDailyTimeline] = useState(() => {
     try { return JSON.parse(localStorage.getItem('catintassist_timeline')) || []; } catch(e) { return []; }
   });
+  const dailyTimelineRef = useRef(dailyTimeline);
+  dailyTimelineRef.current = dailyTimeline;
   
   const [stats, setStats] = useState(() => {
     const saved = localStorage.getItem('catintassist_stats');
@@ -707,10 +709,16 @@ export const SessionProvider = ({ children }) => {
       days,
       todayStr,
       currentMonthKey,
+      dailyTimeline: dailyTimelineRef.current,
+      isActive: isActiveStateRef.current,
     });
     setDailyLog(out.dailyLog);
     setHistoryTimeline(out.historyTimeline);
     setStats(out.stats);
+    if (out.dailyTimeline) {
+      setDailyTimeline(out.dailyTimeline);
+      safeLocalStorageSet('catintassist_timeline', JSON.stringify(out.dailyTimeline));
+    }
     safeLocalStorageSet('catintassist_daily_log', JSON.stringify(out.dailyLog));
     safeLocalStorageSet('catintassist_history_timeline', JSON.stringify(out.historyTimeline));
     safeLocalStorageSet('catintassist_stats', JSON.stringify(out.stats));
@@ -721,6 +729,7 @@ export const SessionProvider = ({ children }) => {
         historyTimeline: prev.historyTimeline,
         stats: prev.stats,
         days,
+        dailyTimeline: dailyTimelineRef.current,
         summary: out.summary,
       })));
     } catch { /* undo is best-effort; never block the import */ }
@@ -739,12 +748,17 @@ export const SessionProvider = ({ children }) => {
       dailyLog: JSON.parse(localStorage.getItem('catintassist_daily_log') || '{}'),
       historyTimeline: JSON.parse(localStorage.getItem('catintassist_history_timeline') || '{}'),
       stats: JSON.parse(localStorage.getItem('catintassist_stats') || '{}'),
+      dailyTimeline: dailyTimelineRef.current,
       snapshot,
     });
     if (!back.restored) return null;
     setDailyLog(back.dailyLog);
     setHistoryTimeline(back.historyTimeline);
     setStats(back.stats);
+    if (back.dailyTimeline) {
+      setDailyTimeline(back.dailyTimeline);
+      safeLocalStorageSet('catintassist_timeline', JSON.stringify(back.dailyTimeline));
+    }
     safeLocalStorageSet('catintassist_daily_log', JSON.stringify(back.dailyLog));
     safeLocalStorageSet('catintassist_history_timeline', JSON.stringify(back.historyTimeline));
     safeLocalStorageSet('catintassist_stats', JSON.stringify(back.stats));

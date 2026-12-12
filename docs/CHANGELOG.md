@@ -2,6 +2,22 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.239.0 - Progress bars: one live-minutes truth, import timeline, optional weekends
+
+- **Live minutes (`liveMinutes.js`):** banked + current call are now the same source across daily/monthly bars, `IdleRaceBoard`, `headerMetrics`, `renderTargetsChip`, `catchUpPlan`, `dailyGoalCatchUp`, `monthlyArs`, step bar, `isMonthlyGoalMet` and `MONTH PROGRESS`. Banked remains the solid bar; current call is the pending overlay. Silent-but-still-in-call minutes now show as pending in the bar exactly like income; when conversation resumes they are billable, when it never resumes the 7-min auto-end and trailing-silence billing cut them.
+- **Call-log paste:** `importedDailyTimeline` rebuilds today's work segments from the pasted log; `importCallLog` updates `dailyTimeline`; undo snapshot stores/restores it. Today's bar no longer stays stale after a paste while `historyTimeline` changes.
+- **Optional weekends (`workdaySchedule.js`):** 5/wk → Sat+Sun free, 6/wk → Sun, 6.5/wk → Sunday half, 7/wk → none. Optional days with no work render neutral, never red; worked optional days still show progress. `IdleMonthCalendar` uses the same dial rule.
+- **Tests:** liveMinutes/workdaySchedule/importedDailyTimeline/undo + UI + headerMetrics; full jest + build. No billing logic changed.
+
+## v4.238.0 - Soundboard readiness + problems filter + one-click fixes + output test
+
+- **Per-greeting readiness (`soundboardReadiness.js`, `OnCallSoundboardStrip.js`):** `No file` · `No output` · `Untested` · `Ready` · `Needs fix`; one light per tile. Session result tracked per key; failure reason retained; health/loudness/chop remain hints, **nothing poor-health blocks playback**. No new strip rows.
+- **Find problems:** remembered `Problems only` toggle filters hidden tiles to `no-file`, `no-output`, `failed`; `Problems N` count. Existing gallery/hotkeys unaffected; original hotkey numbering remains slot order, not filtered display order.
+- **One persistent status:** merges rendering of send / press / notice into one `on-call-sb-send on-call-sb-status` slot. `SENDING → ON AIR → SENT` / `NOT SENT`, reason, dismiss. `flashNotice` can share the slot.
+- **Fix actions per blocked state:** `No file`→`Record` (opens Greeting Editor when off-call, says off-call mid-call); `No output`→**Pick output** `<select>` + Retry (uses `outputDevices` + `changeSinkId`, no fake success); failed route/silence→Retry + output picker where relevant; autoplay→Click anywhere then Retry; other failure→Retry. Caller output unavailable hint retained.
+- **Test output:** expanded drawer `Test output`; generated 600 ms WAV test tone (`createTestToneUrl`) → `playClipToSink` + output-level monitor. `HEARD ✓` only if output meter seen above `HEARD_RMS`; `SILENT ✗`; `UNMEASURED` when no output meter. Not patient-path loopback. Disabled mid-call mic-test / no sink.
+- **Tests:** pure readiness; NO FILE + problems + Record; NO OUTPUT + picker + Retry enabling; HEARD/SILENT/UNMEASURED; existing soundboard suite. No rendered art deco redesign; no P2/P3.
+
 ## v4.237.0 - Dashboard clarity: today-left + pace direction + honest off-call status
 
 - **DAILY NEED:** shows per-workday pace + `left today`, separating `model.needPerDay` (remaining ÷ days left) from `model.needToday` (more minutes required today); prevents reading per-day pace as total today. No `600m` clamping reintroduced.

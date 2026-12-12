@@ -86,4 +86,24 @@ describe('IdleMonthCalendar', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(editPastDay).toHaveBeenCalledWith(new Date(2026, 11, 2).toDateString(), 240);
   });
+
+  test('v4.239.0: Saturday is Rest with 5-day dial, not with 7-day dial', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-14T12:00:00')); // Mon; Dec 12 = Sat past
+    const renderAt = (goalWorkDays) => {
+      const spy = jest.spyOn(Session, 'useSession').mockReturnValue({
+        stats: { goalMinutes: 13200, monthlyMinutes: 500, dailyMinutes: 60 },
+        dailyLog: {},
+        goalWorkDays,
+      });
+      const view = render(<IdleMonthCalendar />);
+      const cells = [...view.container.querySelectorAll('.idle-calendar__cell')];
+      const cell = cells.find((c) => c.querySelector('.idle-calendar__day-num')?.textContent === '12');
+      view.unmount();
+      spy.mockClear();
+      return cell;
+    };
+    expect(renderAt(22).className).toMatch(/idle-calendar__cell--rest/);
+    expect(renderAt(30).className).not.toMatch(/idle-calendar__cell--rest/);
+  });
 });

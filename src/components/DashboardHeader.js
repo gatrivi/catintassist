@@ -6,6 +6,8 @@ import { useSession } from '../contexts/SessionContext';
 import { useAudioSettings } from '../contexts/AudioSettingsContext';
 import { formatTime } from './HeaderWidgets';
 import { callEndWarning } from '../utils/callEndGuard'; // v4.235.4: progress-bar call-end warning
+import { liveMinutes } from '../utils/liveMinutes';
+import { isOptionalWorkday, perWeekFromWorkDays } from '../utils/workdaySchedule';
 import {
   CoffeeIcon,
   ChevronDownIcon,
@@ -1566,26 +1568,15 @@ export const DashboardHeader = ({
   // ANCHORED-GOAL follow-up: committed schedules + goal anchors stay honored.
   // `committedPerWorkday`, `remainingWorkDays`, `remainingMinutesFromStartOfDay`
   // remain only for legacy display tooltips; nothing calculates a second goal.
-  const unbankedMins = isActive ? (sessionSeconds / 60) : 0;
-  const totalDailyMins = stats.dailyMinutes + unbankedMins;
-  // v4.236.0: recovered log + accumulator truth, same source as GoalTracking.
-  const monthlyLogSum = React.useMemo(() => {
-    const nowD = new Date();
-    const todayStr = nowD.toDateString();
-    const mKey = `${nowD.getFullYear()}-${nowD.getMonth()}`;
-    let past = 0;
-    Object.entries(dailyLog || {}).forEach(([ds, mins]) => {
-      if (ds === todayStr) return;
-      const d = new Date(ds);
-      if (Number.isNaN(d.getTime()) || `${d.getFullYear()}-${d.getMonth()}` !== mKey) return;
-      past += Number(mins) || 0;
-    });
-    return Math.round(past + (Number(stats.dailyMinutes) || 0));
-  }, [dailyLog, stats.dailyMinutes]);
-  const monthlyBanked = Math.max(Number(stats.monthlyMinutes) || 0, monthlyLogSum);
+  const dashPerWk = perWeekFromWorkDays(goalWorkDays);
+  const live = liveMinutes({ stats, dailyLog, sessionSeconds, isActive });
+  const unbankedMins = live.unbanked;
+  const totalDailyMins = live.daily;
+  const monthlyBanked = live.monthlyBanked;
+  const liveMonthlyMins = live.monthly;
   const dailyGoalCatchUp = computeCatchUp({
     goalMinutes: stats.goalMinutes || 5500,
-    monthlyMinutes: monthlyBanked,
+    monthlyMinutes: liveMonthlyMins,
     dailyMinutes: Math.round(totalDailyMins),
     workDays: goalWorkDays,
     goalSetAt: stats.goalSetAt || null,
@@ -1649,7 +1640,7 @@ export const DashboardHeader = ({
   const dailyTargetArs = Math.round(dailyGoal * RATE_PER_MINUTE * arsRate);
   // v4.99.2: month money includes the live call's unbanked minutes — same
   // convention as MINS TODAY, so the grid never contradicts itself mid-call.
-  const monthlyArs = Math.round((monthlyBanked + unbankedMins) * RATE_PER_MINUTE * arsRate); // v4.236.0 recovered log + current call
+  const monthlyArs = Math.round(liveMonthlyMins * RATE_PER_MINUTE * arsRate);
   const monthlyTargetArs = Math.round(stats.goalMinutes * RATE_PER_MINUTE * arsRate);
   const currentBounty = Math.max(0, dailyTargetArs - liveDailyArs);
   const sessionArsLive = Math.round(sessionEarnings * arsRate);
@@ -1818,19 +1809,19 @@ ${base.body}` } : base;
   // realistic max is now computed inline in the daily bar label
   
   const remainingWorkdaysThisMonth = Math.max(0, remainingDays - 1);
-  const monthlyMaxMins = stats.monthlyMinutes + workableMinsRemaining + (remainingWorkdaysThisMonth * 14 * 35);
+  const monthlyMaxMins = liveMonthlyMins + workableMinsRemaining + (remainingWorkdaysThisMonth * 14 * 35);
   const monthlyRemainingCashVal = Math.round((workableMinsRemaining + remainingWorkdaysThisMonth * 14 * 35) * RATE_PER_MINUTE * arsRate);
   const monthlyMaxArs = Math.round(monthlyMaxMins * RATE_PER_MINUTE * arsRate).toLocaleString('es-AR');
   // v4.210.0: MO AVG = per WORKED day (was ÷ calendar days → weekends dragged it down).
   const workedDaysSoFar = workedDaysThisMonth(dailyLog, stats.dailyMinutes, now);
-  const actualDailyAverage = avgPerWorkedDay(stats.monthlyMinutes, workedDaysSoFar);
+  const actualDailyAverage = avgPerWorkedDay(liveMonthlyMins, workedDaysSoFar);
   // v4.210.0: today's minutes can't exceed the clock since the day started.
   const todayMinsLimit = impossibleTodayLimit(stats.dailyMinutes, stats.dayStartTime, now);
   
   const monthElapsedRatio = currentDay / daysInMonth;
-  const isMonthlyGoalMet = monthlyBanked >= stats.goalMinutes;
+  const isMonthlyGoalMet = liveMonthlyMins >= stats.goalMinutes;
   const monthlyProgressRatio = stats.goalMinutes > 0 ? Math.min(1, monthlyBanked / stats.goalMinutes) : 0;
-  const monthlyPendingRatio = stats.goalMinutes > 0 ? Math.min(1, (monthlyBanked + unbankedMins) / stats.goalMinutes) : 0;
+  const monthlyPendingRatio = stats.goalMinutes > 0 ? Math.min(1, liveMonthlyMins / stats.goalMinutes) : 0;
 
   const getCompensatedLogOff = () => {
     if (!stats.dayStartTime) return '18:00';
@@ -2257,6 +2248,7 @@ ${base.body}` } : base;
   // v4.99.2: one shared metrics payload for the strip in all three layouts.
   const stripMetrics = buildHeaderStripMetrics({
     stats,
+    liveMonthlyMins,
     totalDailyMins,
     dailyGoal,
     monthlyProgressRatio,
@@ -2317,7 +2309,7 @@ ${base.body}` } : base;
   const renderTargetsChip = () => (
     <StickyTargetsChip
       dailyMinutes={Math.round(totalDailyMins)}
-      monthlyMinutes={monthlyBanked}
+      monthlyMinutes={liveMonthlyMins}
       workDays={goalWorkDays}
       breakMinutes={Math.round(liveBreakMins)}
       ratePerMinute={RATE_PER_MINUTE}
@@ -3368,6 +3360,7 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
                         currentTimeline={isToday ? dailyTimeline : null}
                         dailyMins={isToday ? totalDailyMins : (dailyLog[dStr] || 0)}
                         goalMins={dailyGoal}
+                        isOptionalDay={isOptionalWorkday(dateObj.getDay(), dashPerWk)}
                       />
                     </div>
                   );
@@ -3452,9 +3445,9 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
                 </span>
               </div>
               <span title={`Each step on the Ladder is 1,375m. 4 steps = Min Goal (5.5k). 8 steps = Growth (11k). 12 steps = Legend (16.5k).`}>
-                <strong style={{ color: stats.monthlyMinutes >= 11000 ? '#FCD34D' : (stats.monthlyMinutes >= 5500 ? '#C084FC' : '#60A5FA') }}>
+                <strong style={{ color: liveMonthlyMins >= 11000 ? '#FCD34D' : (liveMonthlyMins >= 5500 ? '#C084FC' : '#60A5FA') }}>
                   {milestoneLabels[currentIdx]}
-                </strong> ({Math.round(stats.monthlyMinutes % 1375)}m / 1375m)
+                </strong> ({Math.round(liveMonthlyMins % 1375)}m / 1375m)
               </span>
             </div>
             <div 
@@ -3463,9 +3456,9 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
                 showProgressBarTooltip(e, {
                   icon: '🪜',
                   heading: 'WEEKLY LADDER',
-                  color: stats.monthlyMinutes >= 11000 ? '#fcd34d' : (stats.monthlyMinutes >= 5500 ? '#a855f7' : '#ef4444'),
+                  color: liveMonthlyMins >= 11000 ? '#fcd34d' : (liveMonthlyMins >= 5500 ? '#a855f7' : '#ef4444'),
                   body: `Step: ${currentIdx + 1}/12.\n` +
-                    `This sprint: ${Math.round(stats.monthlyMinutes % 1375)}m / 1375m.\n` +
+                    `This sprint: ${Math.round(liveMonthlyMins % 1375)}m / 1375m (includes live call).\n` +
                     `Current tier: ${milestoneLabels[currentIdx]}.`
                 })
               }
@@ -3473,9 +3466,9 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
               style={{ height: '8px', background: 'rgba(0,0,0,0.5)', borderRadius: '4px', overflow: 'hidden', position: 'relative', cursor: 'help' }}>
               <div style={{ 
                 position: 'absolute', left: 0, top: 0, bottom: 0, 
-                width: `${((stats.monthlyMinutes % 1375) / 1375) * 100}%`, 
-                background: stats.monthlyMinutes >= 11000 ? '#fcd34d' : (stats.monthlyMinutes >= 5500 ? '#a855f7' : '#ef4444'),
-                boxShadow: `0 0 10px ${stats.monthlyMinutes >= 11000 ? 'rgba(251,191,36,0.4)' : (stats.monthlyMinutes >= 5500 ? 'rgba(139,92,246,0.4)' : 'rgba(239,68,68,0.4)')}`,
+                width: `${((liveMonthlyMins % 1375) / 1375) * 100}%`,
+                background: liveMonthlyMins >= 11000 ? '#fcd34d' : (liveMonthlyMins >= 5500 ? '#a855f7' : '#ef4444'),
+                boxShadow: `0 0 10px ${liveMonthlyMins >= 11000 ? 'rgba(251,191,36,0.4)' : (liveMonthlyMins >= 5500 ? 'rgba(139,92,246,0.4)' : 'rgba(239,68,68,0.4)')}`,
                 transition: 'width 0.5s ease-out',
                 zIndex: 2
               }} />
@@ -3492,12 +3485,13 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
 
                    return (
                      <div key={i} style={{ flex: 1, position: 'relative', borderRight: '1px solid rgba(255,255,255,0.15)', overflow: 'hidden' }}>
-                        <MiniDayTimeline 
-                           dateStr={dStr} 
-                           currentTimeline={isToday ? dailyTimeline : null}
-                           dailyMins={isToday ? totalDailyMins : (dailyLog[dStr] || 0)}
-                           goalMins={dailyGoal}
-                        />
+                         <MiniDayTimeline
+                            dateStr={dStr}
+                            currentTimeline={isToday ? dailyTimeline : null}
+                            dailyMins={isToday ? totalDailyMins : (dailyLog[dStr] || 0)}
+                            goalMins={dailyGoal}
+                            isOptionalDay={isOptionalWorkday(dateObj.getDay(), dashPerWk)}
+                         />
                      </div>
                    );
                 })}
@@ -3819,7 +3813,7 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
         lastCallEndedAt={lastCallEndedAt}
         availSeconds={availSeconds}
         dailyMinutes={Math.round(totalDailyMins)}
-        monthlyMinutes={monthlyBanked}
+      monthlyMinutes={liveMonthlyMins}
         workDays={goalWorkDays}
         breakMinutes={Math.round(liveBreakMins)}
         ratePerMinute={RATE_PER_MINUTE}

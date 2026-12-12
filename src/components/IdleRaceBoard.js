@@ -11,6 +11,7 @@ import { useSession } from '../contexts/SessionContext';
 import { computeCatchUp } from '../utils/catchUpPlan';
 import { buildRaceModel, formatGap, formatGapHours, fmtHoursClean, hhmm, workedDaysThisMonth } from '../utils/raceBoard';
 import { APP_VERSION_LABEL } from '../constants/version';
+import { liveMinutes } from '../utils/liveMinutes';
 import { IdleMonthCalendar } from './IdleMonthCalendar';
 import { SmartTooltip } from './SmartTooltip';
 import './IdleRaceBoard.css';
@@ -18,7 +19,7 @@ import './IdleRaceBoard.css';
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 export const IdleRaceBoard = () => {
-  const { stats = {}, dailyLog = {}, goalWorkDays = 0 } = useSession() || {};
+  const { stats = {}, dailyLog = {}, goalWorkDays = 0, isActive = false, sessionSeconds = 0 } = useSession() || {};
 
   const [viewMode, setViewMode] = useState(() => {
     try {
@@ -37,16 +38,10 @@ export const IdleRaceBoard = () => {
 
   const model = useMemo(() => {
     try {
-      const today = Number(stats.dailyMinutes) || 0;
-      // Same "banked" rule as the header: never below the sum of the log.
       const now = new Date();
-      let logSum = today;
-      Object.entries(dailyLog || {}).forEach(([ds, mins]) => {
-        const d = new Date(ds);
-        if (ds === now.toDateString() || Number.isNaN(d.getTime())) return;
-        if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) logSum += Number(mins) || 0;
-      });
-      const month = Math.max(Number(stats.monthlyMinutes) || 0, Math.round(logSum));
+      const live = liveMinutes({ stats, dailyLog, sessionSeconds, isActive });
+      const today = Math.round(live.daily);
+      const month = Math.round(live.monthly);
       const goalMinutes = Number(stats.goalMinutes) || 0;
       if (!goalMinutes) return null;
       const plan = computeCatchUp({
@@ -64,7 +59,7 @@ export const IdleRaceBoard = () => {
     } catch (e) {
       return null; // a glance board must never crash the transcript pane
     }
-  }, [stats.dailyMinutes, stats.monthlyMinutes, stats.goalMinutes, stats.goalSetAt, stats.goalBaseMinutes, dailyLog, goalWorkDays]);
+  }, [stats.dailyMinutes, stats.monthlyMinutes, stats.goalMinutes, stats.goalSetAt, stats.goalBaseMinutes, dailyLog, goalWorkDays, isActive, sessionSeconds]);
 
   if (!model) return null;
 

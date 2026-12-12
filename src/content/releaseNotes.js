@@ -25,6 +25,36 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.239.0',
+    id: 'progress-live-minutes',
+    highlightElementIds: [],
+    es: {
+      title: 'Barras: mismo minuto que el ingreso, import y findes',
+      intro: 'La llamada viva aparece como pendiente en todas las barras, pegar call log repinta la barra de hoy y los días libres del dial ya no salen rojos.',
+      sections: [{ heading: 'Importante', bullets: ['El silencio sigue siendo pendiente: si vuelve la charla se factura; si no, cierra solo a los 7 min.'] }],
+    },
+    en: {
+      title: 'Bars: same minutes as income, import, free weekends',
+      intro: 'Live call shows as pending on every bar, call-log paste repaints today, and dial-based rest days are no longer red.',
+      sections: [{ heading: 'Note', bullets: ['Silence stays pending: if talk resumes it bills; if not, auto-end at 7 min.'] }],
+    },
+  },
+  {
+    version: '4.238.0',
+    id: 'soundboard-readiness-fix',
+    highlightElementIds: ['on-call-soundboard'],
+    es: {
+      title: 'Soundboard: ver qué arreglar + arreglarlo',
+      intro: 'Cada saludo muestra listo/pendiente/sin archivo/sin salida/error; Problems only muestra solo fallas; salida + retry + grabar + test output.',
+      sections: [{ heading: 'Regla', bullets: ['Sonido pobre avisa, no bloquea.', 'No se finge HEARD.'] }],
+    },
+    en: {
+      title: 'Soundboard: see what needs fixing + fix it',
+      intro: 'Each greeting shows ready/untested/no file/no output/failed; Problems only filters; output + retry + record + output test.',
+      sections: [{ heading: 'Rule', bullets: ['Poor audio warns, doesn’t block.', 'Never fake HEARD.'] }],
+    },
+  },
+  {
     version: '4.237.0',
     id: 'dashboard-clarity',
     highlightElementIds: [],

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useSession } from '../contexts/SessionContext';
 import { computeCatchUp, PER_WEEK_BY_WORKDAYS } from '../utils/catchUpPlan';
+import { isOptionalWorkday } from '../utils/workdaySchedule';
 import { fmtHoursClean } from '../utils/raceBoard';
 import './IdleMonthCalendar.css';
 
@@ -8,12 +9,7 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const BLOCK_MINUTES = 50; // Each meter segment represents 50 min (~1h of work)
 const MAX_SEGMENTED_BLOCKS = 10; // Above 10 blocks, collapse to a smooth continuous bar
 
-const isRestDow = (perWk, dow) => {
-  if (!perWk || perWk >= 7) return false;
-  if (dow === 0) return perWk !== 6.5; // Sunday off unless 6.5/wk
-  if (dow === 6) return perWk < 6; // Saturday off on 4/wk or 5/wk
-  return false;
-};
+const isRestDow = (perWk, dow) => isOptionalWorkday(dow, perWk);
 
 const monthTotalWorkdays = (year, month, goalWorkDays, daysInMo) => {
   const perWk = PER_WEEK_BY_WORKDAYS[goalWorkDays];
@@ -171,6 +167,7 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
           const dayOfWeek = dateObj.getDay();
           const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
           const scheduledRest = isRestDow(perWk, dayOfWeek);
+          const optionalDay = isOptionalWorkday(dayOfWeek, perWk);
           const isHalfSunday = perWk === 6.5 && dayOfWeek === 0;
 
           const mins = isFuture ? 0 : getDayMins(d);
@@ -179,7 +176,7 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
           const dayTargetBlocks = Math.max(1, Math.ceil(dayTargetMins / BLOCK_MINUTES));
           const pct = dayTargetMins > 0 ? Math.min(100, Math.round((mins / dayTargetMins) * 100)) : 0;
 
-          const showRest = (!isToday && !isFuture && isWeekend && mins === 0)
+          const showRest = (!isFuture && optionalDay && mins === 0)
             || (isFuture && scheduledRest);
 
           let tone = 'missed';

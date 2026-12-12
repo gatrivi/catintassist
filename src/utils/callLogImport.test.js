@@ -6,6 +6,7 @@ import {
   summarizeDiff,
   buildUndoSnapshot,
   applyUndoSnapshot,
+  importedDailyTimeline,
 } from './callLogImport';
 
 const SAMPLE = [
@@ -339,5 +340,28 @@ describe('callLogImport v4.160.0 — preview + undo', () => {
     const back = applyUndoSnapshot({ ...merged, snapshot: buildUndoSnapshot({ ...original, days }) });
     expect(back.dailyLog[sep7]).toBe(77); // untouched by the undo
     expect(back.dailyLog[todayStr]).toBe(84);
+  });
+});
+
+describe('v4.239.0 imported today timeline', () => {
+  test('rebuilds work segments and keeps an active call open; undo restores prior timeline', () => {
+    const t0 = new Date('2026-12-11T09:00:00').getTime();
+    const segments = [{ type: 'work', start: t0, end: t0 + 600000 }];
+    const prior = [{ type: 'avail', start: t0 - 600000, end: t0 }];
+    expect(importedDailyTimeline({ segments, prevTimeline: prior })).toEqual(segments);
+    const ongoing = { type: 'work', start: t0 + 900000, end: null };
+    expect(importedDailyTimeline({ segments, prevTimeline: [...prior, ongoing], isActive: true }))
+      .toEqual([...segments, ongoing]);
+
+    const todayStr = new Date('2026-12-11T12:00:00').toDateString();
+    const days = [{ dateStr: todayStr, billableMins: 10, billableCalls: 1, firstStartMs: t0, segments }];
+    const merged = mergeImportedDays({
+      dailyLog: {}, historyTimeline: {}, stats: { dailyMinutes: 0, monthlyMinutes: 0 },
+      days, todayStr, dailyTimeline: prior,
+    });
+    expect(merged.dailyTimeline).toEqual(segments);
+    const snap = buildUndoSnapshot({ dailyLog: {}, historyTimeline: {}, stats: {}, days, dailyTimeline: prior, todayStr });
+    const back = applyUndoSnapshot({ ...merged, snapshot: snap });
+    expect(back.dailyTimeline).toEqual(prior);
   });
 });

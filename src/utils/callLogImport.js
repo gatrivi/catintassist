@@ -264,6 +264,15 @@ export const groupCallsByDay = (calls) => {
  *   progress-bar timeline repaints.
  * - dayStartTime fills from first call only when unset (drives lateness/shift math).
  */
+export const importedDailyTimeline = ({ segments = [], prevTimeline = [], isActive = false } = {}) => {
+  const works = (Array.isArray(segments) ? segments : [])
+    .filter((s) => Number.isFinite(s?.start) && Number.isFinite(s?.end) && s.end > s.start)
+    .map((s) => ({ type: s.type || 'work', start: s.start, end: s.end }));
+  const ongoing = isActive && (prevTimeline || []).find((e) => e && !e.end && e.type === 'work');
+  if (ongoing) works.push({ type: 'work', start: ongoing.start, end: null });
+  return works;
+};
+
 export const mergeImportedDays = ({
   dailyLog = {},
   historyTimeline = {},
@@ -271,10 +280,13 @@ export const mergeImportedDays = ({
   days = [],
   todayStr = new Date().toDateString(),
   currentMonthKey = `${new Date().getFullYear()}-${new Date().getMonth()}`,
+  dailyTimeline = [],
+  isActive = false,
 } = {}) => {
   const nextLog = { ...dailyLog };
   const nextHistory = { ...historyTimeline };
   const nextStats = { ...stats };
+  let nextDailyTimeline = dailyTimeline;
   let totalMins = 0;
   let totalCalls = 0;
   let todayOld = null;
@@ -301,6 +313,11 @@ export const mergeImportedDays = ({
       // Write today's segments too so the timeline repaints.
       nextLog[d.dateStr] = d.billableMins;
       nextHistory[d.dateStr] = d.segments.map((s) => ({ ...s }));
+      nextDailyTimeline = importedDailyTimeline({
+        segments: d.segments,
+        prevTimeline: dailyTimeline,
+        isActive,
+      });
       return;
     }
     const old = Number(nextLog[d.dateStr] || 0);
@@ -318,6 +335,7 @@ export const mergeImportedDays = ({
     dailyLog: nextLog,
     historyTimeline: nextHistory,
     stats: nextStats,
+    dailyTimeline: nextDailyTimeline,
     summary: { days: days.length, totalMins, totalCalls, todayOld, todayNew },
   };
 };
@@ -375,18 +393,22 @@ export const buildUndoSnapshot = ({
   historyTimeline = {},
   stats = {},
   days = [],
+  dailyTimeline = [],
+  todayStr = new Date().toDateString(),
   summary = null,
   savedAt = Date.now(),
 } = {}) => {
   const prevLog = {};
   const prevHistory = {};
+  let prevDailyTimeline = null;
   (Array.isArray(days) ? days : []).forEach((d) => {
     const key = d?.dateStr;
     if (!key) return;
     prevLog[key] = dailyLog?.[key];
     prevHistory[key] = historyTimeline?.[key];
+    if (key === todayStr) prevDailyTimeline = dailyTimeline;
   });
-  return { savedAt, touched: Object.keys(prevLog), prevLog, prevHistory, prevStats: { ...stats }, summary };
+  return { savedAt, touched: Object.keys(prevLog), prevLog, prevHistory, prevDailyTimeline, prevStats: { ...stats }, summary };
 };
 
 /**
@@ -394,7 +416,7 @@ export const buildUndoSnapshot = ({
  * exact values they held before (including "was absent" -> delete the key) and
  * puts stats back wholesale, so monthly/weekly/daily all return in one move.
  */
-export const applyUndoSnapshot = ({ dailyLog = {}, historyTimeline = {}, stats = {}, snapshot = null } = {}) => {
+export const applyUndoSnapshot = ({ dailyLog = {}, historyTimeline = {}, stats = {}, dailyTimeline = [], snapshot = null } = {}) => {
   if (!snapshot || !Array.isArray(snapshot.touched) || !snapshot.touched.length) {
     return { dailyLog, historyTimeline, stats, restored: false };
   }
@@ -412,6 +434,7 @@ export const applyUndoSnapshot = ({ dailyLog = {}, historyTimeline = {}, stats =
     dailyLog: nextLog,
     historyTimeline: nextHistory,
     stats: { ...snapshot.prevStats },
+    dailyTimeline: snapshot.prevDailyTimeline == null ? dailyTimeline : snapshot.prevDailyTimeline,
     restored: true,
   };
 };

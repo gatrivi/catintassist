@@ -22,6 +22,8 @@ import { catError } from '../utils/catLog';
 import { APP_VERSION } from '../constants/version';
 import { getWorkSlot, getSlotAuto, getWorkClockLabel, readSlotOverride, writeSlotOverride, nearestSlotOrder, TIME_SLOTS, WORK_TIMEZONE } from '../utils/workTime';
 import { beginSoundboardAudioGuard } from '../utils/soundboardCallGuard';
+import { readinessForSlot, soundboardProblemCount } from '../utils/soundboardReadiness';
+import { createTestToneUrl } from '../utils/audioSelfTest';
 
 const SIZE_KEY = 'catint_oncall_sb_size';
 export const SB_COLLAPSED_KEY = 'catint_oncall_sb_collapsed';
@@ -123,6 +125,8 @@ const readThumbSize = () => {
 export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapsedProp, onToggleCollapse, onOpenGreetingEditor }) {
   const {
     selectedSinkId,
+    outputDevices = [],
+    changeSinkId,
     localVolume,
     sinkVolume,
     playClipToSink,
@@ -154,18 +158,30 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
   // seven that used to be hardcoded are only a first-run default.
   const [picks, setPicks] = useState(() => readGalleryPicks(isKnownActionId));
   const [pickMode, setPickMode] = useState(false);
-  // v4.171.0: a gate refusal that would only flash for 3.5s is indistinguishable
-  // from a dead button on a live call, so refusals park here until answered.
-  const [blockInfo, setBlockInfo] = useState(null);
   // v4.190.0: what happened to the last press — { phase, label, text, bars }.
   // Shown on the pill itself so it is visible even while collapsed.
   const [send, setSend] = useState(null);
+  const [clipResults, setClipResults] = useState({});
+  const [problemsOnly, setProblemsOnly] = useState(() => {
+    try { return localStorage.getItem('catint_sb_problems_only_v1') === '1'; } catch { return false; }
+  });
+  const [outputTestPhase, setOutputTestPhase] = useState('idle');
   const sendTimerRef = useRef(null);
+  const currentKeyRef = useRef(null);
+  const currentSlotRef = useRef(null);
   // v4.171.0: bumped whenever a clip is recorded or deleted anywhere, so the
   // in-memory copy the tiles fire from can never lag the audio.
   const [scanTick, setScanTick] = useState(0);
 
   const gallerySlots = useMemo(() => picks.map(slotFromActionId), [picks]);
+  const outputReady = micTestMode || !!selectedSinkId;
+  const problemStates = new Set(['no-file', 'no-output', 'failed']);
+  const slotReadiness = gallerySlots.map((slot) => {
+    const key = resolveFireKey(slot, timeOfDay, blobs);
+    const has = !!blobs[key];
+    return { key, readiness: readinessForSlot({ has, outputReady, result: clipResults[key] || null }) };
+  });
+  const problemCount = slotReadiness.filter((x) => problemStates.has(x.readiness.state)).length;
 
   const audioRefLocal = useRef(new Audio());
   const audioRefSink = useRef(new Audio());
@@ -235,6 +251,29 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
     window.setTimeout(() => setNotice(''), 3500);
   };
 
+  const testOutput = async () => {
+    if (!selectedSinkId || micTestMode || outputTestPhase === 'testing') return;
+    clearPlay();
+    setOutputTestPhase('testing');
+    let known = false;
+    let heard = false;
+    try {
+      const toneUrl = createTestToneUrl(600, 440);
+      const toneResp = await fetch(toneUrl);
+      const toneBlob = await toneResp.blob();
+      const result = await playClipToSink(toneBlob, sinkVolume, {
+        clipKey: '__output_test',
+        onLevel: (rms) => { known = true; if (rms > HEARD_RMS) heard = true; },
+      });
+      if (result?.cancelled) setOutputTestPhase('idle');
+      else if (!result?.ok) setOutputTestPhase('silent');
+      else if (!known) setOutputTestPhase('unmeasured');
+      else setOutputTestPhase(heard ? 'heard' : 'silent');
+    } catch {
+      setOutputTestPhase('silent');
+    }
+  };
+
   const stopProgress = () => {
     if (progressRafRef.current) cancelAnimationFrame(progressRafRef.current);
     progressRafRef.current = null;
@@ -287,25 +326,40 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
 
   // v4.190.0: one writer for the press status. SENT clears itself after 5 s;
   // a failure stays until tapped (a 3.5 s flash is missed mid-sentence).
+  const recordClipResult = (key, status, reason = '', fix = null) => {
+    if (!key) return;
+    setClipResults((prev) => ({ ...prev, [key]: { status, reason, fix, at: Date.now() } }));
+  };
   const showSend = (next) => {
     window.clearTimeout(sendTimerRef.current);
     setSend(next);
+    if (next?.phase === 'sent' && next.key) recordClipResult(next.key, 'sent');
+    if (next?.phase === 'failed' && next.key) recordClipResult(next.key, 'failed', String(next.reason || next.text || ''), next.fix || 'retry');
     if (next?.phase === 'sent') sendTimerRef.current = window.setTimeout(() => setSend(null), 5000);
   };
-  const failSend = (label, text) => showSend({ phase: 'failed', label, text: `NOT SENT · ${text}` });
+  const failSend = (label, text, key = currentKeyRef.current, slot = currentSlotRef.current, fix = 'retry') =>
+    showSend({ phase: 'failed', label, key, slot, fix, reason: text, text: `NOT SENT · ${text}` });
 
   const fireClip = async (slot) => {
     const key = resolveFireKey(slot, timeOfDay, blobs);
+    currentKeyRef.current = key;
+    currentSlotRef.current = slot;
     const blob = blobs[key];
     if (!blob) {
       // v4.171.0: this tile used to be `disabled`, so a tap did nothing at all.
       // Say which slot is empty instead — it never reaches a play path.
       const label = slotLabelFor(slot.actionId);
-      flashNotice(
-        slot.dynamic
-          ? `No ${label} recording for the ${SLOT_LABEL[timeOfDay]} slot — pick AM/PM/Eve, or record it in the Greeting Editor`
-          : `No ${label} recording yet — record it in the Greeting Editor`
-      );
+      showSend({
+        phase: 'failed',
+        key,
+        slot,
+        label,
+        fix: 'record',
+        reason: 'No recording for this slot.',
+        text: slot.dynamic
+          ? `NOT SENT · No ${label} recording for the ${SLOT_LABEL[timeOfDay]} slot`
+          : `NOT SENT · No ${label} recording yet`,
+      });
       return;
     }
 
@@ -314,7 +368,6 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       return;
     }
     clearPlay();
-    setBlockInfo(null);
 
     const attempt = ++playbackAttemptRef.current;
     const label = slotLabelFor(slot.actionId);
@@ -333,34 +386,29 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       };
       audioRefLocal.current.onended = () => {
         onEnd();
-        showSend({ phase: 'sent', label, text: 'PLAYED locally ✓ (mic test)' });
+        showSend({ phase: 'sent', key, slot, label, text: 'PLAYED locally ✓ (mic test)' });
       };
       audioRefLocal.current.onerror = () => {
         URL.revokeObjectURL(url);
         clearPlay();
-        failSend(label, 'local audio playback failed');
+        failSend(label, 'local audio playback failed', key, slot, 'retry');
       };
       try {
         await audioRefLocal.current.play();
         rampCancelRef.current = rampVolume(audioRefLocal.current, null, localVolume, 0);
-        showSend({ phase: 'onair', label, text: 'LOCAL (mic test)' });
+        showSend({ phase: 'onair', key, slot, label, text: 'LOCAL (mic test)' });
       } catch (e) {
         catError('[Soundboard] Local play error:', e);
         logRouteEvent(ROUTE_EVENT.PLAY_FAIL, { clipKey: key, reason: e?.message, micTestMode: true });
         URL.revokeObjectURL(url);
         clearPlay();
-        failSend(label, failReason(e));
+        failSend(label, failReason(e), key, slot, /browser blocked audio/i.test(failReason(e)) ? 'click' : 'retry');
       }
       return;
     }
 
     if (!selectedSinkId) {
-      setBlockInfo({
-        key,
-        text: `${label} cannot play — no caller output picked`,
-        fix: null,
-        hint: 'Pick VB out (CABLE Input) in header Speaker',
-      });
+      failSend(label, 'no caller output picked — pick VB out (CABLE Input)', key, slot, 'output');
       return;
     }
 
@@ -380,21 +428,21 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
     let heard = false;
     let silentFlagged = false;
     let lastBars = -1;
-    showSend({ phase: 'sending', label, text: 'SENDING' });
+      showSend({ phase: 'sending', key, slot, label, text: 'SENDING' });
     const onLevel = (rms) => {
       if (attempt !== playbackAttemptRef.current) return;
       levelKnown = true;
       if (rms > HEARD_RMS) heard = true;
       if (!heard && !silentFlagged && performance.now() - t0 > SILENT_AFTER_MS) {
         silentFlagged = true;
-        failSend(label, 'SILENT — no sound is reaching the output');
-        return;
+          failSend(label, 'SILENT — no sound is reaching the output', key, slot, 'output');
+          return;
       }
       const bars = levelBars(rms);
       // A clip with a long silent lead-in recovers from SILENT once sound shows.
       if (heard && bars !== lastBars) {
         lastBars = bars;
-        setSend({ phase: 'onair', label, text: 'ON AIR', bars });
+          setSend({ phase: 'onair', key, slot, label, text: 'ON AIR', bars });
       }
     };
     progressRafRef.current = requestAnimationFrame(trackProgress);
@@ -409,8 +457,8 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       clearPlay();
       logRouteEvent(ROUTE_EVENT.PLAY_END, { clipKey: key, onCall: true });
       const done = finishPhase({ levelKnown, heard, secs: (performance.now() - t0) / 1000 });
-      if (done.phase === 'failed') failSend(label, done.text);
-      else showSend({ label, ...done });
+      if (done.phase === 'failed') failSend(label, done.text, key, slot, 'output');
+      else showSend({ label, key, slot, ...done });
     };
     audioRefLocal.current.onended = onEnd;
     audioRefSink.current.onended = onEnd;
@@ -419,7 +467,7 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       ended = true;
       URL.revokeObjectURL(url);
       clearPlay();
-      failSend(label, 'audio playback failed — check Speaker (CABLE Input)');
+      failSend(label, 'audio playback failed — check Speaker (CABLE Input)', key, slot, 'output');
     };
     audioRefLocal.current.onerror = onPlayErr;
     audioRefSink.current.onerror = onPlayErr;
@@ -440,7 +488,7 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
           if (attempt !== playbackAttemptRef.current) return;
           clearPlay(false); // Cancellation must not stop the shared sink's replacement clip.
           if (pt.reason === 'sink_changed') {
-            failSend(label, 'output changed mid-clip — press again');
+            failSend(label, 'output changed mid-clip — press again', key, slot, 'retry');
           } else {
             showSend(null); // you pressed Stop or another greeting
           }
@@ -449,8 +497,8 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
         if (!pt.ok) {
           if (pt.reason === 'sink_bind_failed') {
             clearPlay();
-            failSend(label, 'caller output unavailable (may have changed after reboot) — re-pick Speaker');
-            return;
+              failSend(label, 'caller output unavailable (may have changed after reboot) — re-pick Speaker', key, slot, 'output');
+              return;
           }
           logRouteEvent(ROUTE_EVENT.FALLBACK_DUAL, { clipKey: key, reason: pt.reason });
           const bound = await bindAudioToSink(audioRefSink.current, selectedSinkId);
@@ -459,8 +507,8 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
             await audioRefSink.current.play();
             rampCancelRef.current = rampVolume(withMonitor ? audioRefLocal.current : null, audioRefSink.current, localVolume, sinkVolume);
           } else {
-            clearPlay();
-            failSend(label, 'route failed — check Speaker (CABLE Input)');
+              clearPlay();
+              failSend(label, 'route failed — check Speaker (CABLE Input)', key, slot, 'output');
           }
         } else if (!withMonitor) {
           // Passthrough owns the sink element — no local/sink element will end,
@@ -470,9 +518,9 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       } else {
         const bound = await bindAudioToSink(audioRefSink.current, selectedSinkId);
         if (!bound) {
-          clearPlay();
-          failSend(label, 'output device refused — re-pick Speaker (CABLE Input)');
-          return;
+            clearPlay();
+            failSend(label, 'output device refused — re-pick Speaker (CABLE Input)', key, slot, 'output');
+            return;
         }
         audioRefSink.current.src = url;
         await audioRefSink.current.play();
@@ -482,7 +530,8 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       catError('[Soundboard] Play error:', e);
       logRouteEvent(ROUTE_EVENT.PLAY_FAIL, { clipKey: key, reason: e?.message });
       clearPlay();
-      failSend(label, failReason(e));
+      const reason = failReason(e);
+      failSend(label, reason, key, slot, /browser blocked audio/i.test(reason) ? 'click' : 'retry');
     }
   };
 
@@ -614,26 +663,56 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
           })}
         </span>
       )}
-      {/* v4.190.0: press status — never silent. Live phases show only the
-          state + meter (the LIVE span already names the clip); SENT / NOT SENT
-          name it. Tap to dismiss. */}
-      {send && (
-        <button
-          type="button"
-          className={`on-call-sb-send is-${send.phase}`}
+      {(send || notice) && (
+        <div
+          className={`on-call-sb-send on-call-sb-status${send ? ` is-${send.phase}` : ' is-notice'}`}
           data-guide="on-call-send-status"
           aria-live="polite"
-          onClick={() => showSend(null)}
-          title={`Last greeting press: ${send.text} · ${send.label} — tap to dismiss [v${APP_VERSION}]`}
+          title={send ? `${send.text} · ${send.label}` : notice}
         >
-          {send.text}
-          {(send.phase === 'sent' || send.phase === 'failed') && ` · ${send.label}`}
-          {send.phase === 'onair' && (
-            <span className="on-call-sb-meter" aria-hidden="true">
-              {'▮'.repeat(send.bars)}{'▯'.repeat(5 - send.bars)}
-            </span>
+          <button type="button" className={`on-call-sb-status-text${send ? ` is-${send.phase}` : ' is-notice'}`} onClick={() => { showSend(null); setNotice(''); }}>
+            {send ? send.text : notice}
+            {send && (send.phase === 'sent' || send.phase === 'failed') && ` · ${send.label}`}
+            {send?.phase === 'onair' && (
+              <span className="on-call-sb-meter" aria-hidden="true">
+                {'▮'.repeat(send.bars || 0)}{'▯'.repeat(5 - (send.bars || 0))}
+              </span>
+            )}
+          </button>
+          {send?.phase === 'failed' && send.fix === 'record' && (
+            onOpenGreetingEditor ? (
+              <button type="button" className="on-call-sb-status-fix" onClick={() => onOpenGreetingEditor(send.key)}>Record</button>
+            ) : <span className="on-call-sb-status-hint">Record off-call</span>
           )}
-        </button>
+          {send?.phase === 'failed' && send.fix === 'retry' && (
+            <button type="button" className="on-call-sb-status-fix" onClick={() => { const slot = send.slot || currentSlotRef.current; if (slot) { showSend(null); fireClip(slot); } }}>Retry</button>
+          )}
+          {send?.phase === 'failed' && send.fix === 'click' && <span className="on-call-sb-status-hint">Click anywhere, then Retry</span>}
+          {send?.phase === 'failed' && send.fix === 'click' && (
+            <button type="button" className="on-call-sb-status-fix" onClick={() => { const slot = send.slot || currentSlotRef.current; if (slot) { showSend(null); fireClip(slot); } }}>Retry</button>
+          )}
+          {send?.phase === 'failed' && send.fix === 'output' && (
+            <>
+              <button type="button" className="on-call-sb-status-fix" onClick={() => { const slot = send.slot || currentSlotRef.current; if (slot) { showSend(null); fireClip(slot); } }} disabled={!selectedSinkId}>
+                Retry
+              </button>
+              {outputDevices.length > 0 ? (
+                <select
+                  className="on-call-sb-status-output"
+                  value={selectedSinkId || ''}
+                  onChange={(e) => changeSinkId?.(e.target.value)}
+                  aria-label="Pick caller output"
+                >
+                  <option value="">Pick output…</option>
+                  {outputDevices.map((d, i) => (
+                    <option key={d.deviceId || `out-${i}`} value={d.deviceId}>{d.label || `Output ${i + 1}`}</option>
+                  ))}
+                </select>
+              ) : <span className="on-call-sb-status-hint">No outputs found</span>}
+            </>
+          )}
+          <button type="button" className="on-call-sb-status-dismiss" onClick={() => { showSend(null); setNotice(''); }} aria-label="Dismiss">✕</button>
+        </div>
       )}
       {/* v4.131.1: manual time-of-day pick — the interpreter's choice beats the
           work clock. A sibling of the pill controls, never inside a button. */}
@@ -705,6 +784,34 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
       )}
       {!collapsed && (
         <>
+          <button
+            type="button"
+            className={`on-call-sb-problems${problemsOnly ? ' is-on' : ''}`}
+            aria-pressed={problemsOnly}
+            onClick={() => {
+              const nv = !problemsOnly;
+              setProblemsOnly(nv);
+              try { localStorage.setItem('catint_sb_problems_only_v1', nv ? '1' : '0'); } catch { /* ignore */ }
+            }}
+            title="Show only greetings that need fixing"
+          >
+            Problems {problemCount}
+          </button>
+          <button
+            type="button"
+            className="on-call-sb-test-output"
+            onClick={testOutput}
+            disabled={!selectedSinkId || micTestMode || outputTestPhase === 'testing'}
+            title="Play a test tone through caller output and check output level"
+          >
+            {outputTestPhase === 'testing' ? 'Testing output…' : 'Test output'}
+          </button>
+          {outputTestPhase !== 'idle' && outputTestPhase !== 'testing' && (
+            <span className={`on-call-sb-output-test is-${outputTestPhase}`}>
+              {outputTestPhase === 'heard' ? 'HEARD ✓' : outputTestPhase === 'silent' ? 'SILENT ✗' : 'UNMEASURED'}
+            </span>
+          )}
+          {!selectedSinkId && <span className="on-call-sb-status-hint">Pick output first</span>}
           <label className="on-call-sb-size" title="Thumbnail size">
             <input
               type="range"
@@ -729,6 +836,8 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
                 const lang = action?.lang;
                 const thumbUrl = thumbs[slot.actionId];
                 const isPlaying = playingKey === key;
+                const readiness = readinessForSlot({ has, outputReady, result: clipResults[key] || null });
+                if (problemsOnly && !problemStates.has(readiness.state)) return null;
                 // v4.110.0: cue when a fallback time-of-day recording is used
                 const variantUsed = slot.dynamic && key !== resolveClipKey(slot, timeOfDay)
                   ? key.slice(slot.actionId.length + 1)
@@ -757,6 +866,12 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
                     {lang && <span className={`on-call-sb-lang lang-${lang}`}>{lang.toUpperCase()}</span>}
                     <span className="on-call-sb-kbd" aria-hidden="true">{idx + 1}</span>
                     {!has && <span className="on-call-sb-tile-empty" title="Not recorded for this slot">○</span>}
+                    <span
+                      className={`on-call-sb-readiness is-${readiness.state}`}
+                      title={`${readiness.reason}${readiness.fix ? ` Fix: ${readiness.fix}` : ''}`}
+                    >
+                      {readiness.label}
+                    </span>
                     {variantUsed && (
                       <span className="on-call-sb-variant" title={`Using the ${variantUsed} recording`}>
                         {VARIANT_ICON[variantUsed]}
@@ -816,21 +931,6 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
           )}
         </>
       )}
-      {blockInfo && (
-        <span className="on-call-sb-block" role="status">
-          🔒 {blockInfo.text}
-          {blockInfo.hint && <span className="on-call-sb-block-hint"> · {blockInfo.hint}</span>}
-          {blockInfo.fix && (
-            <button type="button" className="on-call-sb-block-fix" onClick={() => onOpenGreetingEditor(blockInfo.key)}>
-              {blockInfo.fix}
-            </button>
-          )}
-          <button type="button" className="on-call-sb-block-dismiss" onClick={() => setBlockInfo(null)} aria-label="Dismiss">
-            ✕
-          </button>
-        </span>
-      )}
-      {notice && <span className="on-call-sb-notice">{notice}</span>}
     </div>
   );
 }
