@@ -26,6 +26,9 @@ describe('correctSourceLang', () => {
   test('mislabelled ES bubble with English text translates from EN', () => {
     expect(correctSourceLang('In your Illinois JobLink account no later than 9AM tomorrow.', 'es', PAIR)).toBe('en');
   });
+  test('mislabelled EN bubble with Spanish text goes to the right column', () => {
+    expect(correctSourceLang('Buenos días, ¿cómo está usted?', 'en', PAIR)).toBe('es');
+  });
   test('unsure keeps the label', () => {
     expect(correctSourceLang('Okay.', 'es', PAIR)).toBe('es');
   });

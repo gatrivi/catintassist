@@ -66,6 +66,7 @@ def test_aai_url():
     assert "sample_rate=16000" in url and "pcm_s16le" in url
     assert "language_codes" in url  # single-lang steering
     assert "language_codes" not in server.build_aai_url(None)  # multi = native code-switch
+    assert "language_detection=true" in url  # v4.240.0: required for language_code in Turn
 
 
 def test_aai_turn_to_result():
@@ -89,6 +90,16 @@ def test_aai_turn_to_result():
 
     interim = json.loads(server.aai_turn_to_result({"type": "Turn", "transcript": "hel", "end_of_turn": False}))
     assert interim["is_final"] is False  # interim turn stays a draft
+
+    # v4.240.0: detected language reaches every word + utterance is the final text.
+    es = json.loads(server.aai_turn_to_result({
+        "type": "Turn", "language_code": "es", "transcript": "hola mundo",
+        "utterance": "Hola mundo.", "end_of_turn": True,
+        "words": [{"text": "hola", "start": 0, "end": 200, "confidence": 0.9}],
+    }))
+    assert es["channel"]["detected_language"] == "es"
+    assert es["channel"]["alternatives"][0]["transcript"] == "Hola mundo."
+    assert es["channel"]["alternatives"][0]["words"][0]["language"] == "es"
 
 
 def test_transcribe_any_dispatch_local_fallback():

@@ -68,6 +68,7 @@ import {
   getOppositeLang,
   LANG_PAIR_CHANGED_EVENT,
 } from '../utils/languageConfig';
+import { correctSourceLang } from '../utils/textLanguage';
 import { BubbleCorrectionEditor } from './BubbleCorrectionEditor';
 import {
   saveCorrection,
@@ -1637,22 +1638,24 @@ export const TranscriptionBoard = ({
             <div style={{ fontSize: '0.6rem', fontWeight: 900, color: 'var(--accent-primary)', marginBottom: '0.35rem', letterSpacing: '0.06em' }}>
               📌 PINNED ({pinnedCaptions.length})
             </div>
-            {pinnedCaptions.map((cap) => (
+            {pinnedCaptions.map((cap) => {
+              const displayLang = correctSourceLang(cap.text, cap.lang, languagePair);
+              return (
               <div key={`pin-${cap.id}`} className="transcript-bubble pinned-transcript-bubble" style={{
                 marginTop: '0.35rem',
                 border: '1px solid var(--accent-primary)',
                 background: 'rgba(34, 197, 94, 0.1)',
-                ...getBubbleStyle(cap.text, true, cap.lang, languagePair),
+                ...getBubbleStyle(cap.text, true, displayLang, languagePair),
               }}>
                 <MemoTranslatedBubble
                   id={cap.id}
                   text={cap.text}
-                  lang={cap.lang}
+                  lang={displayLang}
                   playTTS={playTTS}
                   stopTTS={stopTTS}
                   playingUrl={playingUrl}
                   prefetchTTS={prefetchTTS}
-                  reverse={shouldReverseBubble(cap.lang, languagePair)}
+                  reverse={shouldReverseBubble(displayLang, languagePair)}
                   ttsMode={ttsMode}
                   wordCount={cap.text.trim().split(/\s+/).length}
                   shouldPrefetch={false}
@@ -1685,7 +1688,8 @@ export const TranscriptionBoard = ({
                   📌
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -1761,7 +1765,8 @@ export const TranscriptionBoard = ({
             isCritical: isCriticalBubbleText(cap.text) || containsCriticalData(cap.text),
           });
           const isExpanded = isBubbleExpanded(cap);
-          const bubbleStyle = getBubbleStyle(cap.text, isLive, cap.lang, languagePair);
+          const displayLang = correctSourceLang(cap.text, cap.lang, languagePair);
+          const bubbleStyle = getBubbleStyle(cap.text, isLive, displayLang, languagePair);
           const stableMinHeight = isLive
             ? liveBubbleHeightsRef.current.get(cap.id)?.height
             : null;
@@ -1784,8 +1789,8 @@ export const TranscriptionBoard = ({
               
               <div style={{ maxHeight: isLongBubble && !isExpanded ? '5.5rem' : 'none', overflow: isLongBubble && !isExpanded ? 'hidden' : 'visible', transition: 'max-height 0.3s ease' }}>
                 <MemoTranslatedBubble 
-                  id={cap.id} text={cap.text} lang={cap.lang} playTTS={playTTS} stopTTS={stopTTS} playingUrl={playingUrl} prefetchTTS={prefetchTTS} provider={cap.provider || null} 
-                  reverse={shouldReverseBubble(cap.lang, languagePair)} ttsMode={ttsMode} turnWordCount={turnWordCount} showTurnWordCount={showTurnWordCount} shouldPrefetch={i >= captions.length - 3} 
+                  id={cap.id} text={cap.text} lang={displayLang} playTTS={playTTS} stopTTS={stopTTS} playingUrl={playingUrl} prefetchTTS={prefetchTTS} provider={cap.provider || null}
+                  reverse={shouldReverseBubble(displayLang, languagePair)} ttsMode={ttsMode} turnWordCount={turnWordCount} showTurnWordCount={showTurnWordCount} shouldPrefetch={i >= captions.length - 3}
                   isPinned={false} onTogglePin={() => togglePin(cap)}
                   forceTranslateKey={translationBumps[cap.id] ?? 0}
                   onManualRetranslate={() => bumpManualRetranslate(cap)}

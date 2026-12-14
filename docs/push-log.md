@@ -203,3 +203,4 @@
 | 2026-12-11T20:05:41.570Z | 2c5f4a1 | v4.236.0 transcription + scoreboard fixes |
 | 2026-12-11T20:24:51.468Z | 8ca9517 | v4.236.1 scheduled pace consistency |
 | 2026-12-11T21:13:21.558Z | 2bbf21d | v4.237.0 dashboard clarity |
+| 2026-12-12T22:44:38.535Z | 8e5c906 | v4.239.0 progress + v4.238.0 soundboard |

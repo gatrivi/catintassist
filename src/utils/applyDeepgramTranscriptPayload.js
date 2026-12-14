@@ -8,6 +8,7 @@ import {
   splitCaptionRows,
 } from "./captionEngine";
 import { laneSideForLang } from "./languageConfig";
+import { guessEnEs } from "./textLanguage";
 
 /**
  * v4.199.0 — which language is a `language=multi` message in?
@@ -27,6 +28,11 @@ export const multiLangOf = (payload, fallback = "en") => {
   });
   const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
   if (ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1])) return ranked[0][0];
+  // v4.240.0: providers without per-word language (AssemblyAI before
+  // language_detection) used to fall straight back to pair.left = English and
+  // flip Spanish bubbles to the wrong column. Clear text evidence wins.
+  const textGuess = guessEnEs(alt?.transcript || "");
+  if (textGuess) return textGuess;
   return payload?.channel?.detected_language || alt?.languages?.[0] || fallback;
 };
 

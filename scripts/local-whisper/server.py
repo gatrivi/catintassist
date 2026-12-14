@@ -400,6 +400,7 @@ def build_aai_url(lang) -> str:
         "speech_model": os.environ.get("ASSEMBLYAI_MODEL", "assemblyai-stt-3-7-realtime"),
         "sample_rate": "16000",
         "encoding": "pcm_s16le",
+        "language_detection": "true",
     }
     if lang in ("en", "es"):  # single-language steering; multi = native code-switch
         params["language_codes"] = json.dumps([lang])
@@ -424,6 +425,7 @@ def aai_turn_to_result(msg, make_result_fn=None):
     Word timings arrive in milliseconds; the app expects seconds.
     """
     make_result_fn = make_result_fn or make_result
+    lang = msg.get("language") or msg.get("language_code")
     words = []
     for w in msg.get("words") or []:
         words.append({
@@ -431,15 +433,16 @@ def aai_turn_to_result(msg, make_result_fn=None):
             "start": (w.get("start") or 0) / 1000,
             "end": (w.get("end") or 0) / 1000,
             "confidence": w.get("confidence") or 0,
+            **({"language": lang} if lang else {}),
         })
     confs = [w["confidence"] for w in words if w["confidence"]]
     conf = sum(confs) / len(confs) if confs else 0.0
     start = words[0]["start"] if words else 0
     duration = (words[-1]["end"] - start) if words else 0
-    lang = msg.get("language") or msg.get("language_code")
     eot = bool(msg.get("end_of_turn"))
+    transcript = (msg.get("utterance") if eot and msg.get("utterance") else msg.get("transcript")) or ""
     return make_result_fn(
-        msg.get("transcript") or "", conf, lang,
+        transcript, conf, lang,
         is_final=eot, speech_final=eot, start=start, duration=duration, words=words,
     )
 

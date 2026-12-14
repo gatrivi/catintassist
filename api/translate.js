@@ -11,9 +11,9 @@ const timedFetch = async (url, options, ms = 1800) => {
 };
 
 const azure = async (text, from, to) => {
-  const key = env('AZURE_TRANSLATOR_KEY');
+  const key = env('AZURE_TRANSLATOR_KEY') || env('REACT_APP_AZURE_TRANSLATOR_KEY');
   if (!key) return null;
-  const region = env('AZURE_TRANSLATOR_REGION') || 'brazilsouth';
+  const region = env('AZURE_TRANSLATOR_REGION') || env('REACT_APP_AZURE_TRANSLATOR_REGION') || 'brazilsouth';
   const r = await timedFetch(`https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`, {
     method: 'POST', headers: { 'Ocp-Apim-Subscription-Key': key, 'Ocp-Apim-Subscription-Region': region, 'Content-Type': 'application/json' }, body: JSON.stringify([{ Text: text }]),
   });
@@ -90,5 +90,11 @@ module.exports = async (req, res) => {
       if (translation) return res.status(200).json({ translation, engineId: id });
     } catch (error) { failures.push(fail(id, error.message)); }
   }
-  return res.status(503).json({ error: 'no_provider_available', failures });
+  const configured = [
+    ['azure', !!(env('AZURE_TRANSLATOR_KEY') || env('REACT_APP_AZURE_TRANSLATOR_KEY'))],
+    ['deepl', !!env('DEEPL_API_KEY')],
+    ['google_cloud', !!env('GOOGLE_TRANSLATE_API_KEY')],
+    ['aws', !!(env('AWS_ACCESS_KEY_ID') && env('AWS_SECRET_ACCESS_KEY'))],
+  ].filter(([, has]) => has).map(([id]) => id);
+  return res.status(503).json({ error: 'no_provider_available', configured, failures });
 };

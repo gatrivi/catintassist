@@ -2,6 +2,12 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.240.1 - Translation env fallback (Vercel) + column fixes
+
+- **Vercel translation (`api/translate.js`):** Azure translator accepts `AZURE_TRANSLATOR_KEY` **or** legacy `REACT_APP_AZURE_TRANSLATOR_KEY` (same for region). 503 now lists which providers have env configured (booleans only, never values) so a deployed app can be diagnosed without secrets. Local MiniCPM on 9104 is a different project and not in the translation path.
+- **v4.240.0 columns:** AssemblyAI gateway requests `language_detection=true`; Turn `language_code` is copied to each word and `utterance` used as final text; `multiLangOf` tries `guessEnEs` before falling to `pair.left`; `TranscriptionBoard` computes `displayLang = correctSourceLang(cap.text, cap.lang, pair)` for side/color while stored `cap.lang` is untouched. Spanish tagged EN goes to the right column.
+- Tests: AAI language/utterance, multiLangOf fallback, mislabelled ES display lang, Azure legacy env + 503 no secret; gateway Python; full jest + build.
+
 ## v4.239.0 - Progress bars: one live-minutes truth, import timeline, optional weekends
 
 - **Live minutes (`liveMinutes.js`):** banked + current call are now the same source across daily/monthly bars, `IdleRaceBoard`, `headerMetrics`, `renderTargetsChip`, `catchUpPlan`, `dailyGoalCatchUp`, `monthlyArs`, step bar, `isMonthlyGoalMet` and `MONTH PROGRESS`. Banked remains the solid bar; current call is the pending overlay. Silent-but-still-in-call minutes now show as pending in the bar exactly like income; when conversation resumes they are billable, when it never resumes the 7-min auto-end and trailing-silence billing cut them.

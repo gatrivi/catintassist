@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.240.1',
+    id: 'columns-translation-fix',
+    highlightElementIds: [],
+    es: {
+      title: 'Columnas EN/ES y traductor Vercel',
+      intro: 'AssemblyAI reporta idioma; español etiquetado como inglés va a la derecha. Azure acepta la clave legacy en el deploy.',
+      sections: [{ heading: 'No cambia', bullets: ['MiniCPM/9104 es otro proyecto, no traduce acá.'] }],
+    },
+    en: {
+      title: 'EN/ES columns + Vercel translator',
+      intro: 'AssemblyAI reports language; Spanish tagged English goes right. Azure accepts the legacy key on Vercel.',
+      sections: [{ heading: 'Unchanged', bullets: ['MiniCPM/9104 is another project, not this translator.'] }],
+    },
+  },
+  {
     version: '4.239.0',
     id: 'progress-live-minutes',
     highlightElementIds: [],
