@@ -8900,21 +8900,27 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
 .on-call-sb-readiness {
   position: absolute;
   right: 2px;
-  bottom: 2px;
-  z-index: 5;
-  max-width: calc(100% - 4px);
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.75);
+  top: 2px;
+  z-index: 6;
+  width: 10px;
+  height: 10px;
+  line-height: 10px;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.8);
   color: #fbbf24;
-  font-size: 0.45rem;
-  font-weight: 800;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.5rem;
+  font-weight: 900;
 }
+.on-call-sb-readiness.is-ready,
+.on-call-sb-readiness.is-untested { display: none; }
 .on-call-sb-readiness.is-ready { color: #34d399; }
 .on-call-sb-readiness.is-failed,
 .on-call-sb-readiness.is-no-file,
 .on-call-sb-readiness.is-no-output { color: #f87171; }
 .on-call-sb-readiness.is-untested { color: #fbbf24; }
+
+.on-call-sb-monitor-controls { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.on-call-sb-monitor-controls input[type="range"] { width: 64px; }
+.on-call-sb-monitor-controls select { max-width: 12rem; font-size: 0.55rem; }
+.on-call-sb-monitor-warning { color: #fca5a5; font-size: 0.55rem; font-weight: 800; }

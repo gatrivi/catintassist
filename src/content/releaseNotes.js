@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.242.0',
+    id: 'soundboard-quiet-monitor',
+    highlightElementIds: ['on-call-soundboard'],
+    es: {
+      title: 'Escuchá tus saludos bajito + nombres legibles',
+      intro: 'Hear prende al 20% en tu salida (auriculares); si esa salida es la del paciente se apaga para evitar eco. El estado es un puntito, no tapa el nombre del saludo.',
+      sections: [{ heading: 'Importante', bullets: ['SENT ✓ sigue llegando con monitor prendido.'] }],
+    },
+    en: {
+      title: 'Hear greetings quietly + readable names',
+      intro: 'Hear starts ON at 20% on your own output (headphones); if it matches the caller output it is suppressed to avoid echo. Readiness is a dot, never covering the greeting name.',
+      sections: [{ heading: 'Note', bullets: ['SENT ✓ still arrives with the monitor on.'] }],
+    },
+  },
+  {
     version: '4.240.1',
     id: 'columns-translation-fix',
     highlightElementIds: [],

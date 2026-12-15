@@ -123,23 +123,37 @@ describe('collapsed pill names the live time-of-day slot', () => {
   });
 });
 
-describe('Hear control is reachable while collapsed and stays opt-in', () => {
-  test('off by default, toggling writes the caller-monitor pref without duplicate Monitor checkbox', async () => {
+describe('Hear control is reachable while collapsed (quiet ON by default)', () => {
+  test('starts ON at 20%, persists volume/output, no duplicate Monitor checkbox', async () => {
+    settings.outputDevices = [{ deviceId: 'headphones', label: 'Headphones' }];
     await renderStrip();
     const hear = screen.getByRole('button', { name: /Hear/ });
 
-    expect(hear).toHaveAttribute('aria-pressed', 'false');
-    expect(readCallerMonitor()).toBe(false);
-    expect(localStorage.getItem('CATINT_CALLER_MONITOR')).not.toBe('1');
-
-    fireEvent.click(hear);
     expect(hear).toHaveAttribute('aria-pressed', 'true');
+    expect(hear.textContent).toContain('20%');
     expect(readCallerMonitor()).toBe(true);
-    expect(localStorage.getItem('CATINT_CALLER_MONITOR')).toBe('1');
+    expect(localStorage.getItem('CATINT_CALLER_MONITOR')).toBeNull();
 
-    // Decluttered: expanded view no longer renders a duplicate Monitor checkbox.
     expand();
+    fireEvent.change(screen.getByLabelText('Monitor volume'), { target: { value: '0.4' } });
+    fireEvent.change(screen.getByLabelText('Monitor output'), { target: { value: 'headphones' } });
+    expect(readCallerMonitor()).toBe(true);
+    expect(JSON.parse(localStorage.getItem('CATINT_CALLER_MONITOR'))).toMatchObject({ enabled: true, volume: 0.4, sinkId: 'headphones' });
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  test('warns and does not monitor when monitor output equals caller output', async () => {
+    settings.selectedSinkId = 'cable-in-1';
+    settings.outputDevices = [{ deviceId: 'cable-in-1', label: 'Caller output' }];
+    loadFile.mockImplementation(async (key) => (key === 'intake' ? clip() : null));
+    const view = await renderStrip();
+    expand();
+    fireEvent.change(screen.getByLabelText('Monitor output'), { target: { value: 'cable-in-1' } });
+    expect(screen.getByText(/Same as caller output/)).toBeInTheDocument();
+
+    const tile = [...view.container.querySelectorAll('.on-call-sb-tile')].find((t) => !t.classList.contains('on-call-sb-pick-btn') && !t.classList.contains('is-missing'));
+    await act(async () => { fireEvent.click(tile); });
+    expect(settings.playClipToSink).toHaveBeenCalled();
   });
 });
 
@@ -629,12 +643,15 @@ describe('v4.238.0 readiness, problems filter, fixes, output test', () => {
     const view = await renderStrip({ onOpenGreetingEditor });
     expand();
 
-    expect(screen.getAllByText('No file').length).toBeGreaterThan(0);
+    expect(view.container.querySelectorAll('.on-call-sb-readiness.is-no-file').length).toBeGreaterThan(0);
     const problemCount = Number(screen.getByRole('button', { name: /Problems \d+/ }).textContent.replace(/\D+/g, '')) || 0;
     expect(problemCount).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /Problems \d+/ }));
-    expect(screen.queryByText('Untested')).not.toBeInTheDocument();
-    expect(screen.getAllByText('No file').length).toBeGreaterThan(0);
+    expect(view.container.querySelectorAll('.on-call-sb-readiness.is-untested').length).toBe(0);
+    expect(view.container.querySelectorAll('.on-call-sb-readiness.is-no-file').length).toBeGreaterThan(0);
+    // v4.242.0: status dot never replaces the greeting name.
+    const named = [...view.container.querySelectorAll('.on-call-sb-tile')].find((t) => t.classList.contains('is-missing'));
+    expect(named.querySelector('.on-call-sb-tile-label')?.textContent?.trim().length).toBeGreaterThan(0);
 
     const noFileTile = view.container.querySelector('.on-call-sb-tile.is-missing');
     fireEvent.click(noFileTile);

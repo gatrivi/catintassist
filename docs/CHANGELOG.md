@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.242.0 - Soundboard: quiet monitor ON + readable greeting names
+
+- **Hear quiet ON (`callerMonitor.js`):** default profile `{enabled:true, volume:0.2, sinkId:''}`; legacy `'1'/'0'` still read. On-call `Hear` button shows `🔊 20%` and toggles; volume slider + monitor output picker live in the expanded drawer only. The local copy is ramped at monitor volume (not `localVolume`) and bound to the chosen monitor sink (headphones), never the caller path by default.
+- **Echo guard:** if monitor output equals caller output, local copy is suppressed for that fire + amber warning. Passthrough completion now always closes the tile state (idempotent), so `SENT ✓` still arrives with monitor ON.
+- **Readable names:** readiness became a small top-right status dot with tooltip (`●`); `Untested`/`Ready` dots are hidden. Greeting labels are never covered by a status word on the tile. `Problems only` still marks no-file/no-output/failed.
+- Tests: callerMonitor profile + legacy, fire with monitor, echo guard, SENT with monitor, status dot doesn't replace label; full jest + build.
+
 ## v4.240.1 - Translation env fallback (Vercel) + column fixes
 
 - **Vercel translation (`api/translate.js`):** Azure translator accepts `AZURE_TRANSLATOR_KEY` **or** legacy `REACT_APP_AZURE_TRANSLATOR_KEY` (same for region). 503 now lists which providers have env configured (booleans only, never values) so a deployed app can be diagnosed without secrets. Local MiniCPM on 9104 is a different project and not in the translation path.

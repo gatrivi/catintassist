@@ -14,7 +14,7 @@ import {
 import { useAudioSettings } from '../contexts/AudioSettingsContext';
 import { bindAudioToSink, primePlaybackElements, rampVolume } from '../utils/audioRoute';
 import { readRouteModePreference, ROUTE_MODE } from '../utils/audioRoutePassthrough';
-import { readCallerMonitor, writeCallerMonitor } from '../utils/callerMonitor';
+import { readCallerMonitorProfile, writeCallerMonitor } from '../utils/callerMonitor';
 import { OPENER_IDS, openerReadiness } from '../utils/openerReadiness';
 import { HEARD_RMS, SILENT_AFTER_MS, failReason, finishPhase, levelBars } from '../utils/greetingSend';
 import { logRouteEvent, ROUTE_EVENT } from '../utils/routeDiagnostics';
@@ -153,7 +153,11 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
   const [thumbSize, setThumbSize] = useState(readThumbSize);
   // v4.128.0: caller fires are sink-only by default — a parallel local copy
   // plus the old A1→cable loop made every greeting sound twice.
-  const [monitor, setMonitor] = useState(readCallerMonitor);
+  const [monitorProfile, setMonitorProfile] = useState(readCallerMonitorProfile);
+  const monitor = monitorProfile.enabled;
+  const monitorVolume = monitorProfile.volume;
+  const monitorSinkId = monitorProfile.sinkId;
+  const monitorEchoRisk = monitor && !!monitorSinkId && !!selectedSinkId && monitorSinkId === selectedSinkId;
   // v4.171.0: your gallery, your order. The picker edits this in place, so the
   // seven that used to be hardcoded are only a first-run default.
   const [picks, setPicks] = useState(() => readGalleryPicks(isKnownActionId));
@@ -417,7 +421,9 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
     const usePassthrough = routeMode === ROUTE_MODE.PASSTHROUGH;
     // v4.128.0: sink-only caller fire. The old always-on local copy is what
     // the interpreter heard as greeting #1 (greeting #2 was the A1→cable loop).
-    const withMonitor = readCallerMonitor();
+    const currentProfile = readCallerMonitorProfile();
+    const echoRisk = !!currentProfile.sinkId && !!selectedSinkId && currentProfile.sinkId === selectedSinkId;
+    const withMonitor = currentProfile.enabled && !echoRisk;
 
     logRouteEvent(ROUTE_EVENT.PLAY_START, { clipKey: key, routeMode, onCall: true, withMonitor });
     playGuardReleaseRef.current = beginSoundboardAudioGuard('oncall_strip_sink');
@@ -474,8 +480,11 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
 
     try {
       if (withMonitor) {
+        if (currentProfile.sinkId) {
+          try { await bindAudioToSink(audioRefLocal.current, currentProfile.sinkId); } catch { /* use default output */ }
+        }
         await audioRefLocal.current.play();
-        rampCancelRef.current = rampVolume(audioRefLocal.current, null, localVolume, 0);
+        rampCancelRef.current = rampVolume(audioRefLocal.current, null, currentProfile.volume, 0);
       }
 
       if (usePassthrough) {
@@ -505,14 +514,14 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
           if (bound) {
             audioRefSink.current.src = url;
             await audioRefSink.current.play();
-            rampCancelRef.current = rampVolume(withMonitor ? audioRefLocal.current : null, audioRefSink.current, localVolume, sinkVolume);
+            rampCancelRef.current = rampVolume(withMonitor ? audioRefLocal.current : null, audioRefSink.current, currentProfile.volume, sinkVolume);
           } else {
               clearPlay();
               failSend(label, 'route failed — check Speaker (CABLE Input)', key, slot, 'output');
           }
-        } else if (!withMonitor) {
-          // Passthrough owns the sink element — no local/sink element will end,
-          // so close the tile state from its progress callback instead of hanging on ▶.
+        } else {
+          // Passthrough owns the sink element; close from its completion even
+          // when the local monitor copy is also playing (onEnd is idempotent).
           onEnd();
         }
       } else {
@@ -524,7 +533,7 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
         }
         audioRefSink.current.src = url;
         await audioRefSink.current.play();
-        rampCancelRef.current = rampVolume(withMonitor ? audioRefLocal.current : null, audioRefSink.current, localVolume, sinkVolume);
+        rampCancelRef.current = rampVolume(withMonitor ? audioRefLocal.current : null, audioRefSink.current, currentProfile.volume, sinkVolume);
       }
     } catch (e) {
       catError('[Soundboard] Play error:', e);
@@ -566,10 +575,7 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
 
   // v4.131.0: one writer for the caller-monitor pref — the pill control and the
   // expanded checkbox can never drift. fireClip still re-reads it at fire time.
-  const applyMonitor = (next) => {
-    setMonitor(next);
-    writeCallerMonitor(next);
-  };
+  const applyMonitor = (next, patch = {}) => setMonitorProfile(writeCallerMonitor(next, patch));
 
   // v4.171.0: one writer for the gallery list — the picker edits the state, the
   // persistence, the re-scan and the notice all hang off this single call.
@@ -768,9 +774,9 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
         className={`on-call-sb-hear${monitor ? ' is-on' : ''}`}
         aria-pressed={monitor}
         onClick={() => applyMonitor(!monitor)}
-        title="OFF: greeting goes to the caller only. ON: you also hear a local copy."
+        title={monitor ? `You also hear greetings at ${Math.round(monitorVolume * 100)}%. OFF: caller only.` : 'Hear a quiet local copy of greetings (caller still hears them).'}
       >
-        {monitor ? '🔊' : '🔇'} Hear
+        {monitor ? `🔊 ${Math.round(monitorVolume * 100)}%` : '🔇'} Hear
       </button>
       {playingKey && (
         <button
@@ -812,6 +818,36 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
             </span>
           )}
           {!selectedSinkId && <span className="on-call-sb-status-hint">Pick output first</span>}
+          {monitor && (
+            <span className="on-call-sb-monitor-controls">
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={monitorVolume}
+                aria-label="Monitor volume"
+                title="Your local copy volume (quiet by default)"
+                onChange={(e) => applyMonitor(true, { volume: parseFloat(e.target.value) })}
+              />
+              <select
+                value={monitorSinkId}
+                aria-label="Monitor output"
+                title="Where you hear the local copy — use headphones, not the caller path"
+                onChange={(e) => applyMonitor(true, { sinkId: e.target.value })}
+              >
+                <option value="">Default speakers</option>
+                {outputDevices.map((d, i) => (
+                  <option key={d.deviceId || `mon-${i}`} value={d.deviceId}>{d.label || `Output ${i + 1}`}</option>
+                ))}
+              </select>
+              {monitorEchoRisk && (
+                <span className="on-call-sb-monitor-warning" title="Same device as caller output — local copy suppressed to avoid echo">
+                  ⚠ Same as caller output — local copy off
+                </span>
+              )}
+            </span>
+          )}
           <label className="on-call-sb-size" title="Thumbnail size">
             <input
               type="range"
@@ -868,9 +904,10 @@ export function OnCallSoundboardStrip({ micTestMode = false, collapsed: collapse
                     {!has && <span className="on-call-sb-tile-empty" title="Not recorded for this slot">○</span>}
                     <span
                       className={`on-call-sb-readiness is-${readiness.state}`}
-                      title={`${readiness.reason}${readiness.fix ? ` Fix: ${readiness.fix}` : ''}`}
+                      title={`${label}: ${readiness.label} — ${readiness.reason}${readiness.fix ? ` Fix: ${readiness.fix}` : ''}`}
+                      aria-label={`${readiness.label}: ${label}`}
                     >
-                      {readiness.label}
+                      ●
                     </span>
                     {variantUsed && (
                       <span className="on-call-sb-variant" title={`Using the ${variantUsed} recording`}>
