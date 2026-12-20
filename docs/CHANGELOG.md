@@ -2,6 +2,12 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.244.1 - AssemblyAI default + gateway streaming hotfix
+
+- **Default STT (`sttProvider.js`, `languageConfig.js`, `server.py`):** AssemblyAI is now the default provider in app and gateway; unset `catint_stt_provider_v1` forces one `multi` socket.
+- **Gateway (`server.py`):** AssemblyAI no longer appends PCM to the unbounded buffer or falls through to `run_transcribe` (local Whisper CPU load) on `CloseStream`; upstream `Error` / `error` frames and mid-call recv drops now surface immediately via `provider_unreachable`.
+- **Tests:** updated `sttProvider.test.js`, `languageConfig.test.js`, `useDeepgram.connect.test.js`, `useDeepgram.sttLive.test.js`, and `test_gateway.py` (25/25). Gateway restarted on `127.0.0.1:59211` with `default_provider=assemblyai`.
+
 ## v4.244.0 - STT provider outage: truthful banner + 1-tap switch
 
 - **Gateway (`server.py`):** `aai_connect` retries transient DNS/network failures 3× (0.4s apart). On upstream failure the gateway sends `Error{code:"provider_unreachable"}` with the real reason, waits 60 ms so the frame lands, then closes with code **1011** + reason `... provider_unreachable (...)`. No-key errors also close cleanly with `provider_no_key`.

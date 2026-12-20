@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.244.1',
+    id: 'assemblyai-default-hotfix',
+    highlightElementIds: [],
+    es: {
+      title: 'AssemblyAI por defecto + arreglo al cortar llamada',
+      intro: 'AssemblyAI ahora es el proveedor STT por defecto (1 socket multi) y el gateway ya no carga Whisper local ni acumula audio al detener una llamada.',
+      sections: [{ heading: 'Arreglos', bullets: ['Default STT: AssemblyAI en app y gateway.', 'STOP ya no dispara transcripción Whisper en CPU.', 'Errores upstream de AssemblyAI se muestran al instante.'] }],
+    },
+    en: {
+      title: 'AssemblyAI default + call-stop gateway fix',
+      intro: 'AssemblyAI is now the default STT provider (one multi socket), and the gateway no longer loads local Whisper or buffers PCM on AssemblyAI calls.',
+      sections: [{ heading: 'Fixes', bullets: ['Default STT: AssemblyAI in both app and gateway.', 'STOP no longer triggers CPU Whisper fallback.', 'Upstream AssemblyAI errors surface immediately.'] }],
+    },
+  },
+  {
     version: '4.244.0',
     id: 'provider-down-banner',
     highlightElementIds: [],

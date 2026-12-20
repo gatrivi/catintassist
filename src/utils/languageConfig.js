@@ -136,7 +136,7 @@ export const usesMultiSocket = (pair = DEFAULT_PAIR) => {
   // mirror; the bilingual streaming model is designed for native code-switch.
   // Raw key read (not imported from sttProvider) to avoid an import cycle.
   try {
-    const provider = localStorage.getItem('catint_stt_provider_v1');
+    const provider = localStorage.getItem('catint_stt_provider_v1') || 'assemblyai';
     if (provider === 'groq' || provider === 'assemblyai') return true;
   } catch (_) {}
   return isOneSocketEnabled();

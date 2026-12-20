@@ -351,7 +351,21 @@ def test_provider_close_reason_and_flush_close():
     assert closed["reason"] == reason
 
 
+def test_default_provider_is_assemblyai():
+    assert server.DEFAULT_PROVIDER == "assemblyai"
+
+
+def test_aai_error_text():
+    assert server.aai_error_text({"type": "Error", "error": "Unauthorized"}) == "Unauthorized"
+    assert server.aai_error_text({"type": "Error", "error": {"message": "Quota exceeded"}}) == "Quota exceeded"
+    assert server.aai_error_text({"error": "bad token"}) == "bad token"
+    assert server.aai_error_text({"type": "Turn", "transcript": "hello"}) is None
+    assert server.aai_error_text(None) is None
+
+
 if __name__ == "__main__":
+    test_default_provider_is_assemblyai()
+    test_aai_error_text()
     test_filter_no_speech()
     test_parse_query()
     test_pcm_to_wav()
@@ -375,4 +389,4 @@ if __name__ == "__main__":
     test_aai_turn_identity()
     test_aai_connect_retries_transient_failure()
     test_provider_close_reason_and_flush_close()
-    print("PASS test_gateway (23 tests)")
+    print("PASS test_gateway (25 tests)")

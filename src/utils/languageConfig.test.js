@@ -66,9 +66,14 @@ describe('v4.177.0 one socket EN+ES', () => {
   test('EN/ES pair uses one multi socket by default', () => {
     expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(true);
   });
-  test('switch OFF restores the two-socket path', () => {
+  test('switch OFF restores the two-socket path for deepgram', () => {
+    localStorage.setItem('catint_stt_provider_v1', 'deepgram');
     setOneSocketEnabled(false);
     expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(false);
+  });
+  test('default unset provider (assemblyai) forces one socket even with switch OFF', () => {
+    setOneSocketEnabled(false);
+    expect(usesMultiSocket({ left: 'en', right: 'es' })).toBe(true);
   });
   test('non EN/ES pair is untouched', () => {
     expect(usesMultiSocket({ left: 'en', right: 'pt' })).toBe(false);

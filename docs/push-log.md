@@ -206,3 +206,4 @@
 | 2026-12-12T22:44:38.535Z | 8e5c906 | v4.239.0 progress + v4.238.0 soundboard |
 | 2026-12-14T00:00:11.678Z | 03c7b07 | v4.240.1 columns + translator |
 | 2026-12-15T16:38:30.554Z | 0e7a4f1 | v4.242.0 soundboard monitor |
+| 2026-12-20T17:28:36.004Z | fa8e549 | v4.244.0 assemblyai hotfixes |

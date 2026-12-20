@@ -1,9 +1,9 @@
-// STT provider switch (v4.231.0 local Whisper; v4.232.0 Groq + AssemblyAI):
-//   deepgram   — Deepgram cloud (default, unchanged byte-for-byte).
+// STT provider switch (v4.231.0 local Whisper; v4.232.0 Groq + AssemblyAI; v4.244.1 default AssemblyAI):
+//   assemblyai — same gateway, AssemblyAI streaming bridge (DEFAULT, true streaming;
+//                $50 signup credit ≈ 333 streaming hours, billed per session).
+//   deepgram   — Deepgram cloud (unchanged byte-for-byte when selected).
 //   local      — local Whisper gateway on this machine. No API key.
 //   groq       — same gateway, Groq Whisper backend (free tier ~8h audio/day).
-//   assemblyai — same gateway, AssemblyAI streaming bridge (true streaming;
-//                $50 signup credit ≈ 333 streaming hours, billed per session).
 // The three gateway providers speak the SAME Deepgram-shaped /v1/listen
 // protocol from scripts/local-whisper/server.py, so the app pipeline
 // (caption engine, VAD, translation) is identical either way — this file only
@@ -17,6 +17,7 @@ export const STT_PROVIDER_KEY = 'catint_stt_provider_v1';   // 'deepgram' | 'loc
 export const STT_LOCAL_URL_KEY = 'catint_local_stt_url_v1';  // ws://127.0.0.1:59211/v1/listen
 export const DEFAULT_LOCAL_STT_URL = 'ws://127.0.0.1:59211/v1/listen';
 export const STT_PROVIDERS = ['deepgram', 'local', 'groq', 'assemblyai'];
+export const DEFAULT_STT_PROVIDER = 'assemblyai';
 // v4.232.1: gateway-provider keys pasted in Settings. Stored on this device
 // only and sent to the LOCAL gateway (?key=) at CONNECT — the gateway holds
 // no key of its own. (Env vars on the gateway machine still work as fallback.)
@@ -60,7 +61,7 @@ const read = (k) => {
 
 export const readSttProvider = () => {
   const raw = read(STT_PROVIDER_KEY);
-  return STT_PROVIDERS.includes(raw) ? raw : 'deepgram';
+  return STT_PROVIDERS.includes(raw) ? raw : DEFAULT_STT_PROVIDER;
 };
 export const isLocalStt = () => readSttProvider() === 'local';
 /** Gateway providers (local/groq/assemblyai): no browser key, no warm socket pair. */
@@ -68,7 +69,7 @@ export const isGatewayStt = () => readSttProvider() !== 'deepgram';
 export const providerNeedsKey = () => readSttProvider() === 'deepgram';
 
 export const saveSttProvider = (next) => {
-  const value = STT_PROVIDERS.includes(next) ? next : 'deepgram';
+  const value = STT_PROVIDERS.includes(next) ? next : DEFAULT_STT_PROVIDER;
   try {
     localStorage.setItem(STT_PROVIDER_KEY, value);
   } catch {

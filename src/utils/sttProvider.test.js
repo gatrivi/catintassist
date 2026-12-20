@@ -22,10 +22,11 @@ describe('sttProvider', () => {
     localStorage.clear();
   });
 
-  test('default provider is deepgram and needs a key', () => {
-    expect(readSttProvider()).toBe('deepgram');
+  test('default provider is assemblyai (gateway, no browser key)', () => {
+    expect(readSttProvider()).toBe('assemblyai');
     expect(isLocalStt()).toBe(false);
-    expect(providerNeedsKey()).toBe(true);
+    expect(isGatewayStt()).toBe(true);
+    expect(providerNeedsKey()).toBe(false);
   });
 
   test('switch to local persists and needs no key', () => {
@@ -67,10 +68,10 @@ describe('sttProvider', () => {
     expect(cfg.protocols).toBeUndefined();
   });
 
-  test('an unknown provider falls back to deepgram', () => {
-    expect(saveSttProvider('bogus')).toBe('deepgram');
-    expect(readSttProvider()).toBe('deepgram');
-    expect(isGatewayStt()).toBe(false);
+  test('an unknown provider falls back to assemblyai', () => {
+    expect(saveSttProvider('bogus')).toBe('assemblyai');
+    expect(readSttProvider()).toBe('assemblyai');
+    expect(isGatewayStt()).toBe(true);
   });
 
   test('deepgram socket config is unchanged (api.deepgram.com + token)', () => {

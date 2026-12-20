@@ -57,7 +57,7 @@ TICK_SEC = 0.15          # how often the transcription loop looks at the buffer 
 TAIL_SEC = 0.25          # how much recent audio the silence test looks at (0.4->0.25 v4.233.1: pause registers sooner)
 
 PROVIDERS = ("local", "groq", "assemblyai")
-DEFAULT_PROVIDER = "local"  # CLI --provider; per-connection ?provider= wins
+DEFAULT_PROVIDER = "assemblyai"  # CLI --provider; per-connection ?provider= wins
 
 MODEL = None                # WhisperModel, loaded eagerly (local) or lazily
 MODEL_ARGS = ("large-v3-turbo", "cpu", "int8")
@@ -486,6 +486,20 @@ def aai_turn_to_result(msg, make_result_fn=None):
     )
 
 
+def aai_error_text(msg):
+    """Extract an error message from an AssemblyAI upstream frame, or None."""
+    if not isinstance(msg, dict):
+        return None
+    if str(msg.get("type") or "").lower() == "error":
+        err = msg.get("error")
+        if isinstance(err, dict):
+            return str(err.get("message") or err).strip() or "AssemblyAI error"
+        return str(err or msg.get("message") or "AssemblyAI error").strip()
+    if msg.get("error"):
+        return str(msg.get("error")).strip()
+    return None
+
+
 def aai_turn_should_forward(msg, last_final_order, last_final_formatted):
     """Drop late cumulative interims / duplicate finals for one turn_order."""
     order = msg.get("turn_order")
@@ -639,6 +653,12 @@ async def handle(websocket, path_arg=None):
                     except Exception:
                         continue
                     if str(data.get("type", "")).lower() == "closestream":
+                        # v4.244.1: AssemblyAI streams directly upstream and
+                        # finalizes via {"type": "Terminate"} in `finally:`.
+                        # Never fall through to run_transcribe (which loaded
+                        # local Whisper on CPU on every call STOP).
+                        if aai_ws is not None or provider == "assemblyai":
+                            break
                         # Flush whatever is still buffered as one final so the
                         # last words before STOP are not lost.
                         if len(buf) >= int(MIN_FINAL_SEC * BYTES_PER_SEC):
@@ -668,12 +688,13 @@ async def handle(websocket, path_arg=None):
                 chunk = await proc.stdout.read(8192)
                 if not chunk:
                     break
-                buf.extend(chunk)
-                if aai_ws is not None:  # assemblyai: forward PCM straight upstream
+                if aai_ws is not None:  # assemblyai: stream straight upstream (no unbounded buf)
                     try:
                         await aai_ws.send(chunk)
                     except Exception:
                         break
+                else:
+                    buf.extend(chunk)
         except Exception:
             pass
 
@@ -689,6 +710,11 @@ async def handle(websocket, path_arg=None):
                     msg = json.loads(raw)
                 except Exception:
                     continue
+                err_text = aai_error_text(msg)
+                if err_text:
+                    await send_error(websocket, f"AssemblyAI error: {err_text}", "provider_unreachable")
+                    await flush_and_close(websocket, provider_close_reason("assemblyai", err_text))
+                    return
                 if msg.get("type") == "Turn" and (msg.get("transcript") or "").strip():
                     forward, last_final_order, last_final_formatted = aai_turn_should_forward(
                         msg, last_final_order, last_final_formatted)
@@ -705,6 +731,9 @@ async def handle(websocket, path_arg=None):
                     break
         except Exception as err:
             print(f"[assemblyai] recv ended: {err}")
+            if not closed.is_set():
+                await send_error(websocket, f"AssemblyAI stream ended: {err}", "provider_unreachable")
+                await flush_and_close(websocket, provider_close_reason("assemblyai", err))
 
     async def ticker():
         nonlocal audio_seconds, last_interim_len
@@ -832,7 +861,7 @@ def main():
     ap.add_argument("--model", default="large-v3-turbo")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--compute-type", default="int8")
-    ap.add_argument("--provider", choices=PROVIDERS, default="local",
+    ap.add_argument("--provider", choices=PROVIDERS, default=DEFAULT_PROVIDER,
                     help="default backend when the browser sends no ?provider=")
     args = ap.parse_args()
     try:
