@@ -2,6 +2,20 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.244.0 - STT provider outage: truthful banner + 1-tap switch
+
+- **Gateway (`server.py`):** `aai_connect` retries transient DNS/network failures 3× (0.4s apart). On upstream failure the gateway sends `Error{code:"provider_unreachable"}` with the real reason, waits 60 ms so the frame lands, then closes with code **1011** + reason `... provider_unreachable (...)`. No-key errors also close cleanly with `provider_no_key`.
+- **App (`useDeepgram.js`):** generic gateway `Error` frames are handled instead of falling through as empty transcripts; gateway close with 1011/upstream reason no longer gets blamed on `run.ps1` and no longer auto-retries. Mid-call outages stop the reconnect ladder and surface `providerDown`.
+- **UI (`ProviderDownBanner.js`):** amber bar over the transcript with the real error + **Retry** (reconnect) + **Switch provider** (opens Settings → STT source with a `provider_down` prompt). No silent auto-fallback and no surprise billing.
+- Tests: python gateway retry + close-reason/flush tests; `isProviderUnreachableClose` no-retry test; full jest + build.
+
+## v4.243.1 - AssemblyAI repeats: same-turn merge without losing text
+
+- **Gateway (`server.py`):** `turn_order` / `turn_is_formatted` ride in each Results payload; late cumulative interims, unformatted re-sends after a formatted final, duplicate formatted finals, and shorter text already covered by the previous send are dropped. Longer cumulative text still goes through. Pure helpers + tests.
+- **App (`applyDeepgramTranscriptPayload.js`):** same `provider_turn_order` → merge, **never shrink**: if the new text is already contained in the row, drop it; if it contains the row, rewrite to the longer text; otherwise append only new word spans (prefix such as “All ready for today?” survives). New turn numbers still open a new bubble. Digits/other lanes preserved.
+- **Why:** v4.243.0's "final replaces the row" could drop a real prefix; this version removes only the duplicated part. Turn identity is the gate, not fuzzy text similarity.
+- Tests: gateway turn states + coverage, contained resend, identical resend, prefix-preserving merge, different-turn new bubble; full jest + build.
+
 ## v4.242.0 - Soundboard: quiet monitor ON + readable greeting names
 
 - **Hear quiet ON (`callerMonitor.js`):** default profile `{enabled:true, volume:0.2, sinkId:''}`; legacy `'1'/'0'` still read. On-call `Hear` button shows `🔊 20%` and toggles; volume slider + monitor output picker live in the expanded drawer only. The local copy is ramped at monitor volume (not `localVolume`) and bound to the chosen monitor sink (headphones), never the caller path by default.

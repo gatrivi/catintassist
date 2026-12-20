@@ -36,6 +36,26 @@ export const multiLangOf = (payload, fallback = "en") => {
   return payload?.channel?.detected_language || alt?.languages?.[0] || fallback;
 };
 
+const compareText = (s) => String(s || '')
+  .toLowerCase()
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const mergeByWordSpans = (prevText, prevWords, incomingWords) => {
+  const spans = Array.isArray(prevWords) ? prevWords : [];
+  const maxEnd = spans.reduce((m, w) => {
+    const end = Number(w?.end);
+    return Number.isFinite(end) ? Math.max(m, end) : m;
+  }, -Infinity);
+  if (!Number.isFinite(maxEnd)) return prevText;
+  const fresh = (Array.isArray(incomingWords) ? incomingWords : [])
+    .filter((w) => Number(w?.start) >= maxEnd - 0.15)
+    .map((w) => String(w?.word || w?.punctuated_word || '').trim())
+    .filter(Boolean);
+  return fresh.length ? `${String(prevText).trim()} ${fresh.join(' ')}`.trim() : prevText;
+};
+
 /**
  * @param {object} args
  * @param {{ finals: any[], liveDraft: any }} args.engineState
@@ -91,6 +111,54 @@ export function applyDeepgramTranscriptPayload({
     ? rows
     : mergeCaptionsForUi(engineState || { finals: [], liveDraft: null });
 
+  const providerTurnOrder = payload?.provider_turn_order ?? null;
+  const providerTurnFormatted = !!payload?.provider_turn_formatted;
+  const prevLast = prevRows[prevRows.length - 1];
+
+  // v4.243.1: same-turn AssemblyAI events are cumulative/resends. Merge ONLY
+  // the duplicated part; never shrink the bubble and never print it again.
+  if (providerTurnOrder != null && prevLast && prevLast.providerTurnOrder === providerTurnOrder) {
+    const incoming = String(transcript).trim();
+    const current = String(prevLast.text || '').trim();
+    const currentCmp = compareText(current);
+    const incomingCmp = compareText(incoming);
+    const finalLane = `${resolvedLaneSide}Finalized`;
+    const interimLane = `${resolvedLaneSide}Interim`;
+    const finalize = (text) => {
+      const done = !!(isFinal || speechFinal);
+      return {
+        ...prevLast,
+        text,
+        [finalLane]: done ? text : '',
+        [interimLane]: done ? '' : text,
+        isFinal: done,
+        isSplit: done ? false : prevLast.isSplit,
+        tailPreviewText: null,
+        interimStart: done ? undefined : startTime,
+        audioEnd: done ? { ...(prevLast.audioEnd || {}), [channelKeyOverride ?? lane]: startTime + duration } : prevLast.audioEnd,
+        providerTurnFormatted,
+      };
+    };
+
+    if (!incomingCmp || (currentCmp && currentCmp === incomingCmp) || (currentCmp && currentCmp.includes(incomingCmp))) {
+      return {
+        nextEngineState: splitCaptionRows(prevRows),
+        nextRows: prevRows,
+        debug: { turnDuplicateDropped: true, transcript: incoming.slice(0, 160), isFinal, startTime },
+      };
+    }
+    const mergedText = currentCmp && incomingCmp.includes(currentCmp)
+      ? incoming
+      : mergeByWordSpans(current, prevLast.words, words);
+    const updated = finalize(mergedText);
+    const rewritten = [...prevRows.slice(0, -1), updated];
+    return {
+      nextEngineState: splitCaptionRows(rewritten),
+      nextRows: rewritten,
+      debug: { turnMerged: true, transcript: mergedText.slice(0, 160), isFinal, startTime },
+    };
+  }
+
   const nextRows = reduceTranscriptEvent(
     prevRows,
     {
@@ -117,8 +185,9 @@ export function applyDeepgramTranscriptPayload({
     },
   );
 
-  const nextEngineState = splitCaptionRows(nextRows);
   const lastRow = nextRows[nextRows.length - 1] || null;
+  if (lastRow && providerTurnOrder != null) lastRow.providerTurnOrder = providerTurnOrder;
+  const nextEngineState = splitCaptionRows(nextRows);
 
   return {
     nextEngineState,

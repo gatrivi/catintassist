@@ -25,6 +25,51 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.244.0',
+    id: 'provider-down-banner',
+    highlightElementIds: [],
+    es: {
+      title: 'Proveedor caído: aviso claro + cambiar con 1 toque',
+      intro: 'Si AssemblyAI/Groq no responde, la app lo dice (tu gateway local está bien) y ofrece Reintentar o Cambiar proveedor. No cambia de proveedor sola.',
+      sections: [{ heading: 'Importante', bullets: ['El gateway reintenta 3 veces los fallos breves de DNS.', 'El aviso indica que el proveedor upstream no responde, no que falte correr run.ps1.'] }],
+    },
+    en: {
+      title: 'Provider outage: honest banner + 1-tap switch',
+      intro: 'If AssemblyAI/Groq is unreachable, the app says so (your local gateway is fine) and offers Retry or Switch provider. It never silently switches providers.',
+      sections: [{ heading: 'Note', bullets: ['The gateway retries brief DNS failures 3 times.', 'The banner blames the upstream provider, not a missing run.ps1.'] }],
+    },
+  },
+  {
+    version: '4.243.1',
+    id: 'aai-turn-merge',
+    highlightElementIds: [],
+    es: {
+      title: 'Repeticiones: se quita solo lo duplicado',
+      intro: 'Mismo turno de AssemblyAI = se fusiona sin perder texto; el prefijo real queda. No se borran repeticiones de turnos distintos.',
+      sections: [{ heading: 'Importante', bullets: ['Nunca se encoge una burbuja por un final más corto.'] }],
+    },
+    en: {
+      title: 'Repeats: only the duplicate part is removed',
+      intro: 'Same AssemblyAI turn = merged without losing text; the real prefix stays. Repeats from different turns are untouched.',
+      sections: [{ heading: 'Note', bullets: ['A shorter final never shrinks a bubble.'] }],
+    },
+  },
+  {
+    version: '4.243.0',
+    id: 'aai-turn-rewrite',
+    highlightElementIds: [],
+    es: {
+      title: 'Sin repetir frases de AssemblyAI',
+      intro: 'Cada turno tiene identidad: el final reescribe el borrador en el mismo lugar. No se imprimen dos veces las mismas frases.',
+      sections: [{ heading: 'Importante', bullets: ['No se borran repeticiones reales: solo el mismo turno.'] }],
+    },
+    en: {
+      title: 'No more repeated AssemblyAI sentences',
+      intro: 'Each turn carries an identity: the final rewrites the draft in place. The same sentence no longer prints twice.',
+      sections: [{ heading: 'Note', bullets: ['Real repeats are untouched: only the same turn is rewritten.'] }],
+    },
+  },
+  {
     version: '4.242.0',
     id: 'soundboard-quiet-monitor',
     highlightElementIds: ['on-call-soundboard'],

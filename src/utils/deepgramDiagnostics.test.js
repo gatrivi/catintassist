@@ -47,6 +47,9 @@ describe('deepgramDiagnostics', () => {
     // Quota/billing is terminal.
     expect(shouldRetryConnectClose(4000, 'quota exceeded')).toBe(false);
     expect(shouldRetryConnectClose(4000, 'Insufficient balance')).toBe(false);
+    // v4.244.0: gateway says the upstream provider is unreachable -> show the
+    // banner, do not hammer the gateway with retries.
+    expect(shouldRetryConnectClose(1011, 'assemblyai unreachable: provider_unreachable (dns)')).toBe(false);
   });
 
   test('health probe: missing key', () => {

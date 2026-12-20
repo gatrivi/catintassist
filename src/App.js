@@ -10,6 +10,7 @@ import { NotePad } from "./components/NotePad";
 import { DictionaryTool } from "./components/DictionaryTool";
 import { SilenceGuardian } from "./components/SilenceGuardian";
 import { SttStallBanner } from "./components/SttStallBanner";
+import { ProviderDownBanner } from "./components/ProviderDownBanner";
 import { AutopilotGuard } from "./components/AutopilotGuard";
 import { DeskExerciseWidget } from "./components/DeskExerciseWidget";
 import { RosaryWidget } from "./components/RosaryWidget";
@@ -87,6 +88,7 @@ const Dashboard = () => {
     connectProgress,
     lastDataTime,
     sttStall,
+    providerDown,
     micTestMode,
     setMicTestMode,
     tabStreamReady,
@@ -1154,6 +1156,8 @@ const Dashboard = () => {
               open, greetings live in the rail dock instead of a full-width row. */}
           {isActive && !isNotesOpen && <OnCallSoundboardStrip micTestMode={micTestMode} onOpenGreetingEditor={null} />}
           <div className="transcription-pane" data-guide="transcript">
+            {/* v4.244.0: upstream STT provider unreachable = honest amber bar + Retry / Switch provider */}
+            <ProviderDownBanner providerDown={providerDown} onRetry={reconnectStream} />
             {/* v4.179.0: transcription stopped = loud red bar, never silent */}
             <SttStallBanner reason={sttStall} onZap={reconnectStream} />
             {/* v4.193.0: hold study overlay removed — it popped up mid-call on short pauses. Hold = header H only. */}

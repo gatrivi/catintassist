@@ -407,16 +407,53 @@ def build_aai_url(lang) -> str:
     return AAI_URL + "?" + urlencode(params)
 
 
-async def aai_connect(lang, key=None):
+AAI_CONNECT_ATTEMPTS = 3
+AAI_CONNECT_RETRY_SEC = 0.4
+PROVIDER_CLOSE_CODE = 1011
+
+
+async def _aai_open(url, key):
     import websockets
-    key = (key or "").strip() or resolve_provider_key(None, "ASSEMBLYAI_API_KEY")
-    if not key:
-        raise RuntimeError("AssemblyAI gateway: no key — paste it in app Settings or set ASSEMBLYAI_API_KEY")
-    url = build_aai_url(lang)
     try:
         return await websockets.connect(url, additional_headers={"Authorization": key})
     except TypeError:  # websockets <14 spells it extra_headers
         return await websockets.connect(url, extra_headers={"Authorization": key})
+
+
+async def aai_connect(lang, key=None, attempts=AAI_CONNECT_ATTEMPTS, delay=AAI_CONNECT_RETRY_SEC):
+    """Connect upstream; retry brief DNS/network blips before giving up."""
+    key = (key or "").strip() or resolve_provider_key(None, "ASSEMBLYAI_API_KEY")
+    if not key:
+        raise RuntimeError("AssemblyAI gateway: no key — paste it in app Settings or set ASSEMBLYAI_API_KEY")
+    url = build_aai_url(lang)
+    last_err = None
+    for i in range(max(1, int(attempts))):
+        try:
+            return await _aai_open(url, key)
+        except Exception as err:
+            last_err = err
+            print(f"[gateway] AssemblyAI connect attempt {i + 1}/{attempts} failed: {err}")
+            if i + 1 < attempts:
+                await asyncio.sleep(delay)
+    raise last_err
+
+
+def provider_close_reason(provider, err=""):
+    """Short close reason the app can recognise (<=123 bytes, close frame limit)."""
+    msg = " ".join(str(err or "unreachable").split())[:70]
+    return f"{provider} unreachable: provider_unreachable ({msg})"[:120]
+
+
+async def flush_and_close(websocket, reason="", code=PROVIDER_CLOSE_CODE, grace=0.06):
+    """Let the Error frame reach the browser before the close frame."""
+    try:
+        await asyncio.sleep(grace)
+    except Exception:
+        pass
+    try:
+        await websocket.close(code, reason[:120])
+    except Exception:
+        pass
 
 
 def aai_turn_to_result(msg, make_result_fn=None):
@@ -444,15 +481,43 @@ def aai_turn_to_result(msg, make_result_fn=None):
     return make_result_fn(
         transcript, conf, lang,
         is_final=eot, speech_final=eot, start=start, duration=duration, words=words,
+        turn_order=msg.get("turn_order"),
+        turn_formatted=bool(msg.get("turn_is_formatted")),
     )
+
+
+def aai_turn_should_forward(msg, last_final_order, last_final_formatted):
+    """Drop late cumulative interims / duplicate finals for one turn_order."""
+    order = msg.get("turn_order")
+    eot = bool(msg.get("end_of_turn"))
+    formatted = bool(msg.get("turn_is_formatted"))
+    if order is not None and last_final_order == order:
+        if not eot:
+            return False, last_final_order, last_final_formatted
+        if last_final_formatted and not formatted:
+            return False, last_final_order, last_final_formatted
+        if last_final_formatted and formatted:
+            return False, last_final_order, last_final_formatted
+    if eot:
+        return True, order, formatted
+    return True, last_final_order, last_final_formatted
+
+
+def aai_text_covered(text, last_text, formatted=False):
+    """A non-formatted cumulative Turn already covered by the last send is a resend."""
+    if formatted:
+        return False
+    a = " ".join(str(text or "").lower().split())
+    b = " ".join(str(last_text or "").lower().split())
+    return bool(a) and bool(b) and (a == b or a in b)
 
 
 # --- protocol helpers --------------------------------------------------------
 
 
-def make_result(text, confidence, language, is_final, speech_final, start, duration, words=()):
+def make_result(text, confidence, language, is_final, speech_final, start, duration, words=(), turn_order=None, turn_formatted=False):
     """Deepgram Results shape the app already parses."""
-    return json.dumps({
+    out = {
         "type": "Results",
         "channel": {
             "alternatives": [{
@@ -467,7 +532,11 @@ def make_result(text, confidence, language, is_final, speech_final, start, durat
         "speech_final": bool(speech_final),
         "start": round(float(start), 3),
         "duration": round(float(duration), 3),
-    })
+    }
+    if turn_order is not None:
+        out["provider_turn_order"] = turn_order
+        out["provider_turn_formatted"] = bool(turn_formatted)
+    return json.dumps(out)
 
 
 def parse_query(path):
@@ -522,10 +591,12 @@ async def handle(websocket, path_arg=None):
     print(f"[conn] open provider={provider} language={whisper_lang or 'auto'} key={'yes' if conn_key else 'no'}")
 
     if provider == "groq" and not conn_key:
-        await send_error(websocket, "Groq gateway: no key — paste it in app Settings (STT source) or set GROQ_API_KEY on the gateway.")
+        await send_error(websocket, "Groq gateway: no key — paste it in app Settings (STT source) or set GROQ_API_KEY on the gateway.", "provider_no_key")
+        await flush_and_close(websocket, "groq unreachable: provider_unreachable (no key)")
         return
     if provider == "assemblyai" and not conn_key:
-        await send_error(websocket, "AssemblyAI gateway: no key — paste it in app Settings (STT source) or set ASSEMBLYAI_API_KEY on the gateway.")
+        await send_error(websocket, "AssemblyAI gateway: no key — paste it in app Settings (STT source) or set ASSEMBLYAI_API_KEY on the gateway.", "provider_no_key")
+        await flush_and_close(websocket, "assemblyai unreachable: provider_unreachable (no key)")
         return
 
     aai_ws = None
@@ -533,7 +604,8 @@ async def handle(websocket, path_arg=None):
         try:
             aai_ws = await aai_connect(whisper_lang, conn_key)
         except Exception as err:
-            await send_error(websocket, f"AssemblyAI connect failed: {err}")
+            await send_error(websocket, f"AssemblyAI unreachable (upstream): {err}", "provider_unreachable")
+            await flush_and_close(websocket, provider_close_reason("assemblyai", err))
             return
 
     # --- decode the live WebM/Opus stream with ffmpeg -----------------------
@@ -608,6 +680,9 @@ async def handle(websocket, path_arg=None):
     async def aai_recv():
         if aai_ws is None:
             return
+        last_final_order = None
+        last_final_formatted = False
+        last_text = ""
         try:
             async for raw in aai_ws:
                 try:
@@ -615,6 +690,13 @@ async def handle(websocket, path_arg=None):
                 except Exception:
                     continue
                 if msg.get("type") == "Turn" and (msg.get("transcript") or "").strip():
+                    forward, last_final_order, last_final_formatted = aai_turn_should_forward(
+                        msg, last_final_order, last_final_formatted)
+                    if not forward:
+                        continue
+                    if aai_text_covered(msg.get("transcript"), last_text, bool(msg.get("turn_is_formatted"))):
+                        continue
+                    last_text = str(msg.get("transcript") or "")
                     try:
                         await websocket.send(aai_turn_to_result(msg))
                     except Exception:

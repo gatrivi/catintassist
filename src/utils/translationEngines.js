@@ -66,6 +66,69 @@ const LOCAL_TIMEOUT_BLACKLIST_MS = 15 * 1000;
 // instantly, so a genuinely down API costs nothing here.
 const LOCAL_ENGINE_TIMEOUT_MS = 6000;
 
+// --- DeepL free-tier burn guard (500k chars/month) ---
+// Tracked client-side in localStorage with calendar-month rollover so a tab
+// close / reload does not reset the counter. Surfaces a warning at 80% and
+// soft-disables DeepL (route around it) at 95% so a single shift never burns
+// the whole monthly cap silently.
+const DEEPL_BUDGET_KEY = 'catint_deepl_budget_v1';
+const DEEPL_FREE_MONTHLY_CHARS = 500000;
+const DEEPL_WARN_PCT = 0.80; // 400k chars
+const DEEPL_DISABLE_PCT = 0.95; // 475k chars — soft-disable, route to Groq/Google/AWS
+
+const nowMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const readDeepLBudget = () => {
+  try {
+    const raw = localStorage.getItem(DEEPL_BUDGET_KEY);
+    if (!raw) return { month: nowMonth(), chars: 0 };
+    const parsed = JSON.parse(raw);
+    // Calendar-month rollover: start fresh each month.
+    if (parsed.month !== nowMonth()) return { month: nowMonth(), chars: 0 };
+    return { month: parsed.month, chars: Number(parsed.chars) || 0 };
+  } catch {
+    return { month: nowMonth(), chars: 0 };
+  }
+};
+
+const writeDeepLBudget = ({ month, chars }) => {
+  try {
+    localStorage.setItem(DEEPL_BUDGET_KEY, JSON.stringify({ month, chars }));
+  } catch {
+    /* storage unavailable: budget guard degrades to "no guard" */
+  }
+};
+
+export const recordDeepLChars = (n) => {
+  if (!n || n <= 0) return;
+  const cur = readDeepLBudget();
+  writeDeepLBudget({ month: cur.month, chars: cur.chars + n });
+};
+
+export const isDeepLSoftDisabled = () => {
+  const cur = readDeepLBudget();
+  return cur.chars >= DEEPL_FREE_MONTHLY_CHARS * DEEPL_DISABLE_PCT;
+};
+
+export const getDeepLBudgetStatus = () => {
+  const cur = readDeepLBudget();
+  const used = cur.chars || 0;
+  const cap = DEEPL_FREE_MONTHLY_CHARS;
+  const pct = cap ? used / cap : 0;
+  return {
+    month: cur.month,
+    used,
+    cap,
+    pct,
+    warn: pct >= DEEPL_WARN_PCT && pct < DEEPL_DISABLE_PCT,
+    disabled: pct >= DEEPL_DISABLE_PCT,
+    remaining: Math.max(0, cap - used),
+  };
+};
+
 export const blacklistEngine = (id, ttlMs, reason = 'error') => {
   const rateLimited = reason === 'rate_limit';
   const serverDown = reason === 'server_error';
@@ -264,7 +327,7 @@ export const getTranslationEngineHealth = () => {
  * Never add a provider URL here: it leaks keys, produces CORS noise, and
  * makes every caption compete with a provider from the call tab.
  */
-const buildFetchers = (sLang, tLang, keys, signal) => ({
+const buildFetchers = (sLang, tLang, keys, signal, skipProviders = []) => ({
   [LOCAL_TRANSLATE_ENGINE]: async (text) => {
     const r = await fetch('http://127.0.0.1:59200/stt/translate', {
       method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
@@ -276,7 +339,7 @@ const buildFetchers = (sLang, tLang, keys, signal) => ({
   [GATEWAY_ENGINE]: async (text) => {
     const r = await fetch('/api/translate', {
       method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, sourceLang: sLang, targetLang: tLang }),
+      body: JSON.stringify({ text, sourceLang: sLang, targetLang: tLang, skipProviders }),
     });
     if (!r.ok) throw new Error(`gateway ${r.status}`);
     return (await r.json())?.translation || '';
@@ -326,11 +389,12 @@ export const translateWithFallback = async ({
   onEngineFail,
   timeoutMs = 4000,
   ladder = null, // v4.167.0: operator-picked ladder (FAST/BAL/PATIENT)
+  skipProviders = [], // v4.244.0: provider ids the gateway must skip (e.g. DeepL at cap)
 }) => {
   // v4.202.0: the engine sees "juan.r56@gmail.com", never "juan punto r 56
   // arroba…" (it translated punto/arroba into "point"/"at").
   text = foldSpokenEmails(text);
-  const fetchers = buildFetchers(sLang, tLang, keys, signal);
+  const fetchers = buildFetchers(sLang, tLang, keys, signal, skipProviders);
   let chain = buildEngineChain(sLang, tLang, keys);
   // All engines paused — retry only transient (non-429) blocks on free tier.
   if (chain.length === 0) {
@@ -370,6 +434,9 @@ export const translateWithFallback = async ({
       const accepted = acceptFn ? acceptFn(text, clean, sLang, tLang) : clean;
       if (accepted) {
         const result = { text: accepted, engineId: id, quality: 'ok', failures, tried };
+        // v4.244.0: DeepL free tier caps at 500k chars/month — count what we
+        // actually send through it so the burn guard can route around it.
+        if (id === 'deepl') recordDeepLChars(text.length);
         lastTranslationAttempt = result;
         return result;
       }

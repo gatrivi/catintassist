@@ -40,6 +40,14 @@ const PROMPTS = {
     onConnect:
       'You pressed Connect — your remembered Deepgram unlock expired.',
   },
+  // v4.244.0: gateway is up, upstream STT provider is unreachable.
+  provider_down: {
+    title: 'STT provider unreachable',
+    body:
+      'Pick another STT source below (Deepgram, Groq, Local Whisper) or retry the current one. Your local gateway is fine — the upstream provider is not answering.',
+    onConnect:
+      'The upstream STT provider did not answer. Switch source below, then CONNECT again.',
+  },
 };
 
 /** Banner copy for Settings → Deepgram when opened programmatically. */

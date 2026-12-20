@@ -8825,6 +8825,20 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
 @keyframes stt-stall-pulse { from { background: #b91c1c; } to { background: #7f1d1d; } }
 @media (prefers-reduced-motion: reduce) { .stt-stall-banner { animation: none; } }
 
+/* v4.244.0 - upstream STT provider outage (gateway is fine, provider is not) */
+.provider-down-banner {
+  position: sticky; top: 0; z-index: 31;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 4px 10px; font-size: 13px; font-weight: 600;
+  background: #92400e; color: #fff;
+}
+.provider-down-text { flex: 1 1 200px; min-width: 0; }
+.provider-down-banner button {
+  background: #fff; color: #92400e; border: 0; border-radius: 4px;
+  padding: 1px 8px; font-weight: 700; cursor: pointer;
+}
+.provider-down-ver { margin-left: auto; opacity: .75; font-size: 11px; }
+
 /* v4.183.0 — arriving text types in, char by char, light blue → normal
    (StableTextMorph TypedText; --d = per-char delay). Color/opacity only. */
 .stm-char {

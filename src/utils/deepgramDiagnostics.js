@@ -128,8 +128,13 @@ export const isLikelyAuthClose = (code, reason = '') => {
  * Note: 1006 classifies as AUTH above (key OR firewall/VPN) but is the
  * classic transient drop — it stays retryable.
  */
+/** v4.244.0: gateway closed because the upstream STT provider is unreachable. */
+export const isProviderUnreachableClose = (reason = '') =>
+  /provider_unreachable/i.test(String(reason || ''));
+
 export const shouldRetryConnectClose = (code, reason = '') => {
   if (Number(code) === 1000) return false;
+  if (isProviderUnreachableClose(reason)) return false;
   const r = (reason || '').toString().toLowerCase();
   if (/(unauthorized|forbidden|permission|invalid token|invalid api key|401|403)/.test(r)) return false;
   if (/(quota|balance|credits)/.test(r)) return false;

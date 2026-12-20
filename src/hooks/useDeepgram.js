@@ -20,6 +20,7 @@ import {
   classifyDeepgramClose,
   buildFailureMessage,
   shouldRetryConnectClose,
+  isProviderUnreachableClose,
   FAILURE,
 } from "../utils/deepgramDiagnostics";
 import {
@@ -266,6 +267,10 @@ export const useDeepgram = () => {
   // v4.179.0: why transcription stopped (null = fine). Drives the red banner.
   const [sttStall, setSttStall] = useState(null);
   const sttStallRef = useRef(null);
+  // v4.244.0: gateway provider unreachable (upstream DNS/outage) — drives the
+  // honest banner with Retry + Switch provider (no silent auto-fallback).
+  const [providerDown, setProviderDown] = useState(null);
+  const providerDownRef = useRef(null);
   const lastTextAtRef = useRef(0); // ref twin of lastDataTime for the 5s watchdog
   const lastDataPaintAtRef = useRef(0); // v4.199.0: last setLastDataTime repaint
   // Work calls must always start on Tab STT. A past mic test may never hijack
@@ -286,6 +291,26 @@ export const useDeepgram = () => {
     setSttLiveState(v);
   }, []);
   const [virtualCableFailure, setVirtualCableFailure] = useState(null); // { message, suggestedActionLabel }
+
+  // v4.244.0: gateway/provider outage state (one place for banner + close logic).
+  const markProviderDown = useCallback((provider, message) => {
+    const clean = String(message || "Provider unreachable upstream").slice(0, 240);
+    const next = { provider: provider || readSttProvider(), message: clean, at: Date.now() };
+    providerDownRef.current = next;
+    setProviderDown(next);
+    return next;
+  }, []);
+  const clearProviderDown = useCallback(() => {
+    if (!providerDownRef.current) return;
+    providerDownRef.current = null;
+    setProviderDown(null);
+  }, []);
+  // Switching STT source in Settings clears the outage banner immediately.
+  useEffect(() => {
+    const onProviderChanged = () => clearProviderDown();
+    window.addEventListener("catint_stt_provider_changed", onProviderChanged);
+    return () => window.removeEventListener("catint_stt_provider_changed", onProviderChanged);
+  }, [clearProviderDown]);
 
   const langModeRef = useRef("auto");
   const languagePairRef = useRef(loadLanguagePair());
@@ -987,6 +1012,7 @@ export const useDeepgram = () => {
     setConnectionState("disconnected");
     setConnectionMessage("Disconnected");
     setApiKeyRejected(false);
+    clearProviderDown();
     const keyInfo = getDeepgramKeyInfo();
     syncConnectProgress({
       phase: "idle",
@@ -1007,7 +1033,7 @@ export const useDeepgram = () => {
       failureCategory: null,
       lastError: null,
     });
-  }, [clearKeepalive, stopToneMonitor, setSttLive, closeSocket]);
+  }, [clearKeepalive, stopToneMonitor, setSttLive, closeSocket, clearProviderDown]);
 
   const isLikelyApiKeyRejected = useCallback((text) => {
     const s = (text || "").toString().toLowerCase();
@@ -1123,10 +1149,25 @@ export const useDeepgram = () => {
         // v4.233.0: gateway providers never touch Deepgram — a dead local
         // gateway is NETWORK (not AUTH), and the message names the fix.
         const gateway = isGatewayStt();
+        const provider = readSttProvider();
+        const upstreamClose = gateway && isProviderUnreachableClose(reason);
         const diag = gateway ? { category: FAILURE.NETWORK } : classifyDeepgramClose(code, reason);
 
+        // v4.244.0: gateway answered and said the UPSTREAM provider is down.
+        // Say that instead of blaming the local gateway / run.ps1.
+        const upstreamDetail = String(reason || "")
+          .replace(/^.*?provider_unreachable\s*\(?/i, "")
+          .replace(/\)\s*$/, "")
+          .trim();
+        const upstreamMsg = providerDownRef.current?.message
+          || `${provider} unreachable upstream${upstreamDetail ? ` (${upstreamDetail})` : ""} — not your gateway. Retry or switch provider.`;
+
         const msg = gateway
-          ? `${readSttProvider()} gateway not reachable at ${readLocalSttUrl()} — start scripts\\local-whisper\\run.ps1 --provider ${readSttProvider()}, then press CONNECT.`
+          ? (providerDownRef.current?.message
+              ? providerDownRef.current.message
+              : upstreamClose
+                ? upstreamMsg
+                : `${provider} gateway not reachable at ${readLocalSttUrl()} — start scripts\\local-whisper\\run.ps1 --provider ${provider}, then press CONNECT.`)
           : buildFailureMessage({
               category: diag.category || FAILURE.UNKNOWN,
               hint: diag.hint,
@@ -1134,6 +1175,9 @@ export const useDeepgram = () => {
               keyMasked: keyInfo.masked,
               socketLang: lang,
             });
+        if (upstreamClose && !providerDownRef.current) {
+          markProviderDown(provider, upstreamMsg);
+        }
         failConnection(msg, {
           failureCategory: diag.category || FAILURE.UNKNOWN,
           lastCloseCode: code,
@@ -1143,7 +1187,7 @@ export const useDeepgram = () => {
         });
       }, 120);
     },
-    [failConnection],
+    [failConnection, markProviderDown],
   );
 
   const stopStreamTracks = useCallback(() => {
@@ -1265,6 +1309,9 @@ export const useDeepgram = () => {
       if (socketRefShadow.current) { closeSocket(socketRefShadow.current); socketRefShadow.current = null; }
       setSttLive(false); // v4.153.0: nothing is live until the recorder runs.
 
+      // v4.244.0: a fresh CONNECT/Retry clears the old outage banner; if the
+      // provider is still down it reappears with the new error.
+      clearProviderDown();
       setConnectionState("connecting");
       setConnectionMessage("Initializing Sockets...");
 
@@ -1779,6 +1826,19 @@ export const useDeepgram = () => {
               });
               return;
             }
+            // v4.244.0: any other gateway Error = provider outage (upstream DNS/
+            // outage or missing key). Surface the REAL text + 1-tap switch;
+            // never fall through and treat it as an empty transcript.
+            if (isGatewayStt()) {
+              const provider = readSttProvider();
+              catError(`[${provider}:err] provider error`, { message: errText });
+              const down = markProviderDown(provider, errText);
+              setConnectionMessage(down.message);
+              if (connectFlagsRef.current.phase === "connecting") {
+                syncConnectProgress({ lastError: down.message.slice(0, 220), [sk]: "error" });
+              }
+              return;
+            }
           }
           // v4.197.0: Deepgram says the audio went silent → the next words on
           // THIS socket start a new turn. Not a transcript: never counts as an
@@ -2142,6 +2202,18 @@ export const useDeepgram = () => {
             return;
           }
 
+          // v4.244.0: upstream provider died mid-call — do not run the blind
+          // reconnect ladder against a down provider. Show the truthful banner
+          // with Retry + Switch provider and stop here.
+          if (isGatewayStt() && isProviderUnreachableClose(reason)) {
+            const provider = readSttProvider();
+            const down = providerDownRef.current || markProviderDown(provider, `${provider} unreachable upstream`);
+            setConnectionState("error");
+            setConnectionMessage(down.message);
+            setSttLive(false);
+            return;
+          }
+
           if (isActiveRef.current && reconnectAttemptsRef.current < 5) {
             reconnectAttemptsRef.current++;
             const delay = Math.pow(2, reconnectAttemptsRef.current) * 1000;
@@ -2251,6 +2323,8 @@ export const useDeepgram = () => {
       startCallVad,
       setSttLive,
       closeSocket,
+      markProviderDown,
+      clearProviderDown,
     ],
   );
   startDeepgramRef.current = startDeepgram; // v4.203.0: fresh-pair path
@@ -3609,6 +3683,7 @@ export const useDeepgram = () => {
     connectProgress,
     lastDataTime,
     sttStall, // v4.179.0: null | 'no-audio' | 'no-reply' | 'deaf'
+    providerDown, // v4.244.0: null | { provider, message, at } — upstream outage banner
     micTestMode,
     setMicTestMode,
     tabStreamReady,

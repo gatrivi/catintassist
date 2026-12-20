@@ -273,6 +273,84 @@ def test_post_with_dns_retry():
         assert calls["n"] == 1  # real HTTP answers are never retried
 
 
+def test_aai_turn_identity():
+    turn = {"type": "Turn", "turn_order": 7, "transcript": "hello world", "end_of_turn": True}
+    ok, order, formatted = server.aai_turn_should_forward(turn, None, False)
+    assert (ok, order, formatted) == (True, 7, False)
+    # late interim / unformatted re-send after the formatted final are dropped
+    assert server.aai_turn_should_forward(
+        {"type": "Turn", "turn_order": 7, "transcript": "hello world again", "end_of_turn": False},
+        7, True)[0] is False
+    assert server.aai_turn_should_forward(
+        {"type": "Turn", "turn_order": 7, "transcript": "hello world", "end_of_turn": True},
+        7, True)[0] is False
+    # formatted final after the unformatted one is forwarded as a rewrite
+    assert server.aai_turn_should_forward(
+        {**turn, "turn_is_formatted": True}, 7, False)[0] is True
+    # next turn is always forwarded
+    assert server.aai_turn_should_forward({**turn, "turn_order": 8}, 7, True)[0] is True
+
+    result = json.loads(server.aai_turn_to_result({**turn, "turn_is_formatted": True}))
+    assert result["provider_turn_order"] == 7
+    assert result["provider_turn_formatted"] is True
+    assert server.aai_text_covered("hello world", "hello world", False) is True
+    assert server.aai_text_covered("hello world again", "hello world", False) is False
+    assert server.aai_text_covered("hello world", "hello world", True) is False
+
+
+def test_aai_connect_retries_transient_failure():
+    # v4.244.0: brief DNS blips ("getaddrinfo failed") get 3 tries, not 1.
+    calls = []
+    orig = server._aai_open
+
+    async def flaky(url, key):
+        calls.append(key)
+        if len(calls) < 3:
+            raise OSError("[Errno 11001] getaddrinfo failed")
+        return "upstream-ok"
+
+    server._aai_open = flaky
+    try:
+        got = asyncio.run(server.aai_connect("multi", key="k1", attempts=3, delay=0))
+        assert got == "upstream-ok" and len(calls) == 3
+        calls.clear()
+
+        async def always_fail(url, key):
+            calls.append(key)
+            raise OSError("[Errno 11001] getaddrinfo failed")
+
+        server._aai_open = always_fail
+        try:
+            asyncio.run(server.aai_connect("multi", key="k1", attempts=2, delay=0))
+            assert False, "expected failure"
+        except OSError as err:
+            assert "getaddrinfo" in str(err)
+        assert len(calls) == 2
+    finally:
+        server._aai_open = orig
+
+
+def test_provider_close_reason_and_flush_close():
+    reason = server.provider_close_reason("assemblyai", "[Errno 11001] getaddrinfo failed " * 10)
+    assert reason.startswith("assemblyai unreachable: provider_unreachable")
+    assert len(reason.encode("utf-8")) <= 123
+
+    closed = {}
+
+    class WS:
+        async def close(self, code=1000, reason=""):
+            closed["code"] = code
+            closed["reason"] = reason
+
+    async def run():
+        await server.send_error(WS(), "AssemblyAI unreachable (upstream): dns", "provider_unreachable")
+        await server.flush_and_close(WS(), reason, grace=0)
+
+    asyncio.run(run())
+    assert closed["code"] == server.PROVIDER_CLOSE_CODE == 1011
+    assert closed["reason"] == reason
+
+
 if __name__ == "__main__":
     test_filter_no_speech()
     test_parse_query()
@@ -294,4 +372,7 @@ if __name__ == "__main__":
     test_send_error_code_shape()
     test_groq_token_bucket()
     test_post_with_dns_retry()
-    print("PASS test_gateway (20 tests)")
+    test_aai_turn_identity()
+    test_aai_connect_retries_transient_failure()
+    test_provider_close_reason_and_flush_close()
+    print("PASS test_gateway (23 tests)")

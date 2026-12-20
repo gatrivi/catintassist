@@ -70,6 +70,37 @@ const aws = async (text, from, to) => {
 
 // Last-resort service fallback. Kept server-side so the browser never makes a
 // CORS-prone third-party translation request.
+const groq = async (text, from, to) => {
+  const key = env('GROQ_API_KEY');
+  if (!key) return null;
+  const model = env('GROQ_TRANSLATE_MODEL') || 'llama-3.1-8b-instant';
+  const r = await timedFetch(
+    'https://api.groq.com/openai/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 512,
+        messages: [
+          {
+            role: 'system',
+            content: `You are a medical interpreter. Translate the user's text from ${from} to ${to}. Medical accuracy matters. Output ONLY the translation, no preamble, no quotes, no explanations.`,
+          },
+          { role: 'user', content: text },
+        ],
+      }),
+    },
+    2500, // Groq is fast; a 2.5s cap keeps the bubble snappy and fails over cleanly
+  );
+  if (!r.ok) throw new Error(`http_${r.status}`);
+  return (await r.json())?.choices?.[0]?.message?.content || '';
+};
+
 const mymemory = async (text, from, to) => {
   const r = await timedFetch(
     `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`,
