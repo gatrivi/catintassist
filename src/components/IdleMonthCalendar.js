@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useSession } from '../contexts/SessionContext';
 import { computeCatchUp, PER_WEEK_BY_WORKDAYS } from '../utils/catchUpPlan';
-import { isOptionalWorkday } from '../utils/workdaySchedule';
+import { optionalWorkdayKind } from '../utils/workdaySchedule';
 import { fmtHoursClean } from '../utils/raceBoard';
 import './IdleMonthCalendar.css';
 
@@ -9,7 +9,9 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const BLOCK_MINUTES = 50; // Each meter segment represents 50 min (~1h of work)
 const MAX_SEGMENTED_BLOCKS = 10; // Above 10 blocks, collapse to a smooth continuous bar
 
-const isRestDow = (perWk, dow) => isOptionalWorkday(dow, perWk);
+// v4.247.0: only a FULL rest day is "rest". A 6.5/Wk Sunday is a half workday
+// (0.5 weight in every total), so it shows its half target instead of ☕.
+const isRestDow = (perWk, dow) => optionalWorkdayKind(dow, perWk) === 'full';
 
 const monthTotalWorkdays = (year, month, goalWorkDays, daysInMo) => {
   const perWk = PER_WEEK_BY_WORKDAYS[goalWorkDays];
@@ -74,7 +76,6 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
     }
   }, [raceModel, goalMins, monthMins, todayMins, goalWorkDays, stats?.goalSetAt, stats?.goalBaseMinutes]);
 
-  const remainingWorkdays = plan.remainingWorkdays || 10;
   const perWk = PER_WEEK_BY_WORKDAYS[goalWorkDays];
 
   // Baseline daily target for grading past days fairly (doesn't inflate if later days slip)
@@ -84,16 +85,15 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
   );
   const baselineDayTarget = Math.max(1, Math.ceil(goalMins / totalWorkdaysInMo));
 
-  // Today's target stays anchored to start-of-day remaining goal so progress climbs 0%->100% smoothly.
-  // v4.236.0: reuse `plan.requiredToday` (computeCatchUp) instead of a
-  // second rounded formula that disagreed with DAILY NEED / header.
-  const remainingBeforeToday = Math.max(0, goalMins - Math.max(0, monthMins - todayMins));
-  const todayTarget = Math.max(1, Math.ceil(
-    plan.requiredToday ||
-    (remainingWorkdays > 0 ? remainingBeforeToday / remainingWorkdays : baselineDayTarget),
-  ));
-  const futureDayTarget = Math.max(1, Math.round(plan.requiredToday || todayTarget));
-  const targetBlocks = Math.max(1, Math.ceil(todayTarget / BLOCK_MINUTES));
+  // v4.247.0: ONE grading basis for every cell (past, today, future): the even
+  // month pace (`goal ÷ total workdays`). Catch-up load lives in the options
+  // table / heroes — the calendar no longer grades yesterday at 456m and today
+  // at 1,065m.
+  const todayTarget = baselineDayTarget;
+  const futureDayTarget = baselineDayTarget;
+  const catchUpNeed = Math.max(1, Math.round(plan.requiredToday || todayTarget));
+  const todayIsHalfSunday = perWk === 6.5 && new Date(year, month, today).getDay() === 0;
+  const todayGoal = Math.max(1, todayIsHalfSunday ? Math.round(todayTarget * 0.5) : todayTarget);
 
   // Calendar day offset (Mon-first)
   const firstDow = new Date(year, month, 1).getDay(); // 0=Sun
@@ -130,8 +130,8 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
     setEditVal('');
   };
 
-  const todayPct = todayTarget > 0 ? Math.min(100, Math.round((todayMins / todayTarget) * 100)) : 0;
-  const todayLeft = Math.max(0, todayTarget - Math.round(todayMins));
+  const todayPct = todayGoal > 0 ? Math.min(100, Math.round((todayMins / todayGoal) * 100)) : 0;
+  const todayLeft = Math.max(0, todayGoal - Math.round(todayMins));
 
   return (
     <div className="idle-calendar" aria-label={`Month work calendar for ${monthName} ${year}`}>
@@ -139,8 +139,11 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
       <div className="idle-calendar__header">
         <div className="idle-calendar__title">
           <span>📅 {monthName} {year}</span>
-          <span className="idle-calendar__target-pill">
-            🎯 {fmtHoursClean(todayTarget)}/d ({todayTarget}m · {targetBlocks}×50m)
+          <span
+            className="idle-calendar__target-pill"
+            title={`Even month pace: ${todayGoal}m/workday (goal ÷ workdays). Catch-up from today: ${catchUpNeed}m/workday.`}
+          >
+            🎯 {fmtHoursClean(todayGoal)}/d even pace{todayGoal !== catchUpNeed ? ` · catch-up ${fmtHoursClean(catchUpNeed)}/d` : ''}
           </span>
         </div>
         <span className="idle-calendar__header-note">Click past day to edit</span>
@@ -167,7 +170,6 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
           const dayOfWeek = dateObj.getDay();
           const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
           const scheduledRest = isRestDow(perWk, dayOfWeek);
-          const optionalDay = isOptionalWorkday(dayOfWeek, perWk);
           const isHalfSunday = perWk === 6.5 && dayOfWeek === 0;
 
           const mins = isFuture ? 0 : getDayMins(d);
@@ -176,7 +178,7 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
           const dayTargetBlocks = Math.max(1, Math.ceil(dayTargetMins / BLOCK_MINUTES));
           const pct = dayTargetMins > 0 ? Math.min(100, Math.round((mins / dayTargetMins) * 100)) : 0;
 
-          const showRest = (!isFuture && optionalDay && mins === 0)
+          const showRest = (!isFuture && scheduledRest && mins === 0)
             || (isFuture && scheduledRest);
 
           let tone = 'missed';
@@ -310,7 +312,7 @@ export const IdleMonthCalendar = ({ raceModel = null }) => {
         </div>
 
         <div className="idle-calendar__today-summary">
-          Today: {fmtHoursClean(todayMins)} / {fmtHoursClean(todayTarget)} ({todayPct}%)
+          Today: {fmtHoursClean(todayMins)} / {fmtHoursClean(todayGoal)} ({todayPct}%)
           {todayLeft > 0 ? ` · ${fmtHoursClean(todayLeft)} left` : ' · done ✓'}
         </div>
       </div>

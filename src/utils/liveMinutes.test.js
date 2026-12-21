@@ -9,4 +9,6 @@ test('live minutes include current call in daily and monthly, banked never shrin
   expect(out.monthlyBanked).toBe(bankedMonthlyMinutes({ stats, dailyLog }));
   expect(out.monthly).toBe(out.monthlyBanked + 59);
   expect(liveMinutes({ stats, dailyLog, sessionSeconds: 3540, isActive: false }).daily).toBe(59);
+  // 997 accumulator − (120 logged + 59 today) = 818m the day log never had.
+  expect(out.unlogged).toBe(818);
 });

@@ -87,6 +87,34 @@ describe('IdleMonthCalendar', () => {
     expect(editPastDay).toHaveBeenCalledWith(new Date(2026, 11, 2).toDateString(), 240);
   });
 
+  test('v4.247.0: 6.5/Wk Sunday is a half workday, not Rest', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-21T14:28:00')); // Mon; Dec 27 = future Sunday
+    jest.spyOn(Session, 'useSession').mockReturnValue({
+      stats: { goalMinutes: 13200, monthlyMinutes: 2017, dailyMinutes: 25 },
+      dailyLog: {},
+      goalWorkDays: 28,
+    });
+    const { container } = render(<IdleMonthCalendar />);
+    const cells = [...container.querySelectorAll('.idle-calendar__cell')];
+    const sunday = cells.find((c) => c.querySelector('.idle-calendar__day-num')?.textContent === '27');
+    expect(sunday.className).not.toMatch(/idle-calendar__cell--rest/);
+    expect(sunday.textContent).toMatch(/228m/); // half of the 456m even pace
+  });
+
+  test('v4.247.0: every cell is graded on the same even month pace', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-21T14:28:00'));
+    jest.spyOn(Session, 'useSession').mockReturnValue({
+      stats: { goalMinutes: 13200, monthlyMinutes: 2017, dailyMinutes: 25 },
+      dailyLog: {},
+      goalWorkDays: 28,
+    });
+    const { container } = render(<IdleMonthCalendar />);
+    const today = container.querySelector('.idle-calendar__cell--today');
+    expect(today.textContent).toMatch(/25m · 5%/); // 25 / 456m, not 25 / 1,065m
+  });
+
   test('v4.239.0: Saturday is Rest with 5-day dial, not with 7-day dial', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-12-14T12:00:00')); // Mon; Dec 12 = Sat past

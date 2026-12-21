@@ -47,6 +47,7 @@ import {
   buildGoalAnchor,
   rollGoalForNewMonth,
   isGoalWorkDays,
+  perWorkdayFromTarget,
 } from '../utils/goalAnchor';
 
 const PURGE_KEYS_PREFIX = 'trans_cache:';
@@ -310,6 +311,12 @@ export const SessionProvider = ({ children }) => {
     }
     return initialStats;
   });
+
+  // v4.247.0: latest stats for event handlers that must archive a day BEFORE
+  // resetting it (cross-midnight call end / new-day start). State alone can be
+  // one render stale inside those callbacks.
+  const statsRef = useRef(stats);
+  useEffect(() => { statsRef.current = stats; }, [stats]);
 
   // CAPTIONS PERSISTENCE: Save/Load from IndexedDB to survive refreshes
   useEffect(() => {
@@ -668,6 +675,17 @@ export const SessionProvider = ({ children }) => {
     setDailyLog(prev => ({ ...prev, [dateStr]: Math.round(minutes) }));
   }, []);
 
+  // v4.247.0: archive yesterday before any reset path (call end / call start
+  // across midnight). Missing this is how monthlyMinutes grew a day the log
+  // never had (the "2,017 vs 1,860" gap).
+  const archivePreviousDayIfNeeded = useCallback((snapshot) => {
+    const s = snapshot || statsRef.current || {};
+    const today = new Date().toDateString();
+    if (s.lastDate && s.lastDate !== today && (Number(s.dailyMinutes) || 0) > 0) {
+      commitDayToLog(s.lastDate, s.dailyMinutes);
+    }
+  }, [commitDayToLog]);
+
   // v4.96.5: hand-edit a PAST day (heatmap pebble editor) — writes the log AND
   // syncs stats so the deficit chip / catch-up plan see the correction.
   const editPastDay = useCallback((dateStr, minutes) => {
@@ -978,6 +996,7 @@ export const SessionProvider = ({ children }) => {
     playPurseOpen();
     
     // Catch-up logic: record the very first time we start working today
+    archivePreviousDayIfNeeded();
     setStats(prev => {
       const now = Date.now();
       const today = new Date().toDateString();
@@ -999,7 +1018,11 @@ export const SessionProvider = ({ children }) => {
         setDailyTimeline(initialTimeline);
         safeLocalStorageSet('catintassist_timeline', JSON.stringify(initialTimeline));
         
-        return { ...prev, dayStartTime: now, lastDate: today, shiftStartSentiment: lateMins };
+        // v4.247.0: a new day starts at zero — yesterday was archived above.
+        const resetDay = isNewDay
+          ? { dailyMinutes: 0, dailyBreakMinutes: 0, dailyAvailMinutes: 0, callsToday: 0 }
+          : {};
+        return { ...prev, ...resetDay, dayStartTime: now, lastDate: today, shiftStartSentiment: lateMins };
       }
       
       // If not a new day, just record the work event normally (handled by line 250)
@@ -1196,6 +1219,8 @@ export const SessionProvider = ({ children }) => {
 
     const minutesToAdd = billableSecs / 60;
     if (minutesToAdd > 0) {
+      // A call that ends after midnight must still log yesterday's minutes.
+      archivePreviousDayIfNeeded();
       setStats(prev => {
         const today = new Date().toDateString();
         const isNewDay = prev.lastDate && prev.lastDate !== today;
@@ -1544,10 +1569,17 @@ export const SessionProvider = ({ children }) => {
   } = {}) => {
     const now = new Date();
     const target = Math.round(Number(targetMinutes) || 0);
+    const base = Math.round(Number(baseMinutes) || 0);
+    // v4.247.0: never write a goal without its per-workday commitment. Rescue
+    // helpers used to pass 0, which month rollover then turned into a legacy
+    // full-month quota (the "220h from day 1" scare).
+    const perWorkday = Number(perWorkdayMinutes) > 0
+      ? Math.round(Number(perWorkdayMinutes))
+      : perWorkdayFromTarget({ targetMinutes: target, bankedMinutes: base, workDays, now });
     const anchor = buildGoalAnchor({
       targetMinutes: target,
-      bankedMinutes: baseMinutes,
-      perWorkdayMinutes,
+      bankedMinutes: base,
+      perWorkdayMinutes: perWorkday,
       workDays,
       now,
     });
@@ -1568,12 +1600,18 @@ export const SessionProvider = ({ children }) => {
     if (typeof window === 'undefined') return;
     window.__CAT_SET_GOAL = (targetMins = 5500) => {
       const mins = Math.max(0, Math.round(Number(targetMins) || 5500));
+      const wd = goalWorkDays || 28;
       const anchor = bankGoal({
         targetMinutes: mins,
-        workDays: goalWorkDays,
+        workDays: wd,
+        perWorkdayMinutes: perWorkdayFromTarget({
+          targetMinutes: mins,
+          bankedMinutes: stats.monthlyMinutes || 0,
+          workDays: wd,
+        }),
         baseMinutes: stats.monthlyMinutes || 0,
       });
-      console.log(`[CAT:GOAL] Set monthly goal to ${mins}m (banked: ${stats.monthlyMinutes || 0}m, workdays: ${goalWorkDays})`);
+      console.log(`[CAT:GOAL] Set monthly goal to ${mins}m (banked: ${stats.monthlyMinutes || 0}m, workdays: ${wd})`);
       return { goalMinutes: mins, anchor };
     };
     // v4.217.0: Quick console helper to toggle Avail state

@@ -133,15 +133,15 @@ describe('catchUpPlan', () => {
       expect(expectedByTodayFor({ goalMinutes: 10560, goalBaseMinutes: 0, goalSetAt: null, now: MID })).toBe(7040);
     });
 
-    it('deficit grows one calendar day of the commitment at a time after banking', () => {
-      // 9840 banked on the 20th from a 6000m base: 3840m over the 10 days to month end
+    it('deficit grows one WORKDAY of the commitment at a time after banking', () => {
+      // 9840 banked on Sun 20th from a 6000m base: 3840m over the 8 workdays to month end
       const at = (day) => computeCatchUp({
         goalMinutes: 9840, monthlyMinutes: 6000, dailyMinutes: 0, workDays: 22,
         goalSetAt: MID_ISO, goalBaseMinutes: 6000,
         now: new Date(`2026-09-${String(day).padStart(2, '0')}T12:00:00`),
       });
       expect(at(20).deficitMins).toBe(0);      // the day you bank: exactly on pace
-      expect(at(24).deficitMins).toBe(1536);   // 4 days later, nothing worked since
+      expect(at(24).deficitMins).toBe(1920);   // 4 workdays later, nothing worked since
       expect(at(30).deficitMins).toBe(3840);   // last day: the whole remainder is due
     });
 
@@ -170,10 +170,10 @@ describe('catchUpPlan', () => {
       expect(formatCatchUpLine(p)).toBe('✅ ON PACE');
     });
 
-    it('same 6000 banked WITHOUT an anchor still reads the old 117h scare', () => {
-      // guard: the fix must not silently change legacy saved data
+    it('same 6000 banked WITHOUT an anchor uses the workday pace (not calendar days)', () => {
       const p = computeCatchUp({ goalMinutes: 10560, monthlyMinutes: 6000, dailyMinutes: 0, workDays: 22, now: MID });
-      expect(p.deficitMins).toBe(1040);
+      expect(p.deficitMins).toBe(720);
+      expect(p.scheduledDeficitMins).toBe(720);
       expect(p.requiredToday).toBe(570);
     });
 
@@ -199,7 +199,7 @@ describe('catchUpPlan', () => {
       expect(p.requiredToday).toBe(320);
       expect(p.deficitMins).toBe(0);
       const legacy = computeCatchUp({ goalMinutes: 10560, monthlyMinutes: 0, dailyMinutes: 0, workDays: 22, now: new Date('2026-09-28T12:00:00') });
-      expect(legacy.deficitMins).toBe(9856); // what the user was being shown before
+      expect(legacy.deficitMins).toBe(9600); // still huge (21 of 22 workdays elapsed)
       expect(legacy.verdict).toBe('impossible');
     });
 
@@ -297,6 +297,20 @@ describe('v4.236.1 scheduled pace + scoreboard invariants', () => {
     expect(p.requiredToday).toBeGreaterThan(0);
     expect(p.requiredToday).toBeLessThan(1440);
     expect(p.requiredToday).not.toBe(600); // only a real equal number passes
+  });
+
+  it('v4.247.0: one deficit — header chip and race board can no longer disagree', () => {
+    const p = computeCatchUp({
+      goalMinutes: 13200,
+      monthlyMinutes: 2017,
+      dailyMinutes: 25,
+      workDays: 28,
+      now: new Date(2026, 11, 21, 14, 28),
+    });
+    expect(p.expectedByToday).toBe(8876); // 13,200 × 19.5 / 29 workdays
+    expect(p.deficitMins).toBe(6859);
+    expect(p.scheduledExpectedByToday).toBe(p.expectedByToday);
+    expect(p.scheduledDeficitMins).toBe(p.deficitMins);
   });
 });
 

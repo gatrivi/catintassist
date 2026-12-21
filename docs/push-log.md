@@ -209,3 +209,4 @@
 | 2026-12-20T17:28:36.004Z | fa8e549 | v4.244.0 assemblyai hotfixes |
 | 2026-12-20T18:25:53.882Z | f2cace7 | v4.244.1 assemblyai default + gateway stop fix |
 | 2026-12-21T14:08:52.680Z | 9cfa840 | v4.245.0 gateway watchdog + preflight |
+| 2026-12-21T15:20:27.415Z | ff545c7 | v4.246.0 assemblyai language stickiness + relay errors |

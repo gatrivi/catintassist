@@ -1,0 +1,140 @@
+/* GoalOptionsCard (v4.247.0) — at-a-glance "what it takes" table. */
+.goal-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #1f2937;
+  border-radius: 8px;
+  background: #0b1220;
+}
+.goal-options__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.goal-options__title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #93c5fd;
+}
+.goal-options__sub {
+  font-size: 0.62rem;
+  color: #9ca3af;
+}
+.goal-options__warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 5px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+  font-size: 0.65rem;
+}
+.goal-options__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.goal-options__row {
+  display: grid;
+  grid-template-columns: 1.35fr 1.05fr 0.95fr 0.75fr;
+  gap: 0.35rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.28rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid #1f2937;
+  background: #111827;
+  color: #e5e7eb;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s, background 0.15s;
+}
+.goal-options__row:hover { border-color: #374151; background: #172033; }
+.goal-options__row.is-current {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+}
+.goal-options__row.is-pending {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+.goal-options__goal b,
+.goal-options__need b {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.goal-options__need b { color: #60a5fa; }
+.goal-options__goal small,
+.goal-options__need small {
+  display: block;
+  font-size: 0.56rem;
+  color: #9ca3af;
+  line-height: 1.15;
+}
+.goal-options__left {
+  font-size: 0.62rem;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.goal-options__verdict {
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+}
+.goal-options__verdict.is-good { color: #34d399; }
+.goal-options__verdict.is-warn { color: #fbbf24; }
+.goal-options__verdict.is-bad { color: #f87171; }
+.goal-options__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.6rem;
+  color: #9ca3af;
+}
+.goal-options__bank {
+  flex: 1;
+  padding: 0.25rem 0.45rem;
+  border-radius: 5px;
+  border: 1px solid #fbbf24;
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+  font-weight: 800;
+  font-size: 0.64rem;
+  cursor: pointer;
+}
+.goal-options__mini {
+  padding: 0.18rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid #374151;
+  background: #111827;
+  color: #cbd5e1;
+  font-size: 0.6rem;
+  cursor: pointer;
+}
+.goal-options__mini:hover { border-color: #60a5fa; color: #fff; }
+
+@container (max-width: 560px) {
+  .goal-options__row { grid-template-columns: 1.25fr 1fr 0.7fr; }
+  .goal-options__left { display: none; }
+}
+@container (max-width: 400px) {
+  .goal-options__row { grid-template-columns: 1.2fr 1fr; }
+  .goal-options__verdict { display: none; }
+}
+@media (max-height: 700px) {
+  .goal-options { padding: 0.3rem 0.4rem; gap: 0.2rem; }
+  .goal-options__row { padding: 0.2rem 0.35rem; }
+}

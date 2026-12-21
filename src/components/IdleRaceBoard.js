@@ -13,13 +13,17 @@ import { buildRaceModel, formatGap, formatGapHours, fmtHoursClean, hhmm, workedD
 import { APP_VERSION_LABEL } from '../constants/version';
 import { liveMinutes } from '../utils/liveMinutes';
 import { IdleMonthCalendar } from './IdleMonthCalendar';
+import { GoalOptionsCard } from './GoalOptionsCard';
 import { SmartTooltip } from './SmartTooltip';
 import './IdleRaceBoard.css';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 export const IdleRaceBoard = () => {
-  const { stats = {}, dailyLog = {}, goalWorkDays = 0, isActive = false, sessionSeconds = 0 } = useSession() || {};
+  const {
+    stats = {}, dailyLog = {}, goalWorkDays = 0, isActive = false, sessionSeconds = 0,
+    bankGoal = null, reconcileMonthTotal = null, RATE_PER_MINUTE = 0.13,
+  } = useSession() || {};
 
   const [viewMode, setViewMode] = useState(() => {
     try {
@@ -52,10 +56,11 @@ export const IdleRaceBoard = () => {
         goalSetAt: stats.goalSetAt || null,
         goalBaseMinutes: stats.goalBaseMinutes || 0,
       });
-      return buildRaceModel({
+      const race = buildRaceModel({
         goalMinutes, monthMinutes: month, todayMinutes: today, plan,
         workedDays: workedDaysThisMonth(dailyLog, today, now),
       });
+      return race ? { ...race, unlogged: Math.round(live.unlogged || 0) } : null;
     } catch (e) {
       return null; // a glance board must never crash the transcript pane
     }
@@ -146,6 +151,28 @@ export const IdleRaceBoard = () => {
           </div>
         </SmartTooltip>
       </div>
+
+      {/* v4.247.0: options table — how much to work to get back on track. */}
+      <GoalOptionsCard
+        monthMinutes={model.done}
+        todayMinutes={model.today}
+        goalMinutes={model.goal}
+        workDays={goalWorkDays}
+        currentGap={model.gap}
+        unlogged={model.unlogged}
+        isActive={isActive}
+        ratePerMinute={RATE_PER_MINUTE}
+        onBank={(row) => bankGoal?.({
+          targetMinutes: row.targetMinutes,
+          workDays: goalWorkDays,
+          perWorkdayMinutes: row.perWorkday,
+          baseMinutes: Math.round(model.done),
+        })}
+        onReconcile={() => reconcileMonthTotal?.()}
+        onOpenCustom={() => {
+          try { window.dispatchEvent(new CustomEvent('cat_open_goals_view')); } catch (_) {}
+        }}
+      />
 
       {/* View Switcher Tabs */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.2rem 0 0.1rem' }}>

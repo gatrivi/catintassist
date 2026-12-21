@@ -2,6 +2,15 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.247.0 - Scoreboard one truth + Back on Track options
+
+- **Pace (`catchUpPlan.js`, `DailyTargetsChip.js`, `IdleRaceBoard.js`):** `scheduledExpectedByToday` / `scheduledDeficitMins` now alias the real workday-based deficit, so header chip and race board show the same number; anchored goals count workdays after `goalSetAt`; last-day guard fixed.
+- **Options (`goalOptions.js`, `GoalOptionsCard.js` + CSS):** Back on Track table under idle heroes: `5,500m` floor, `$1,200`, Growth, Current, Legend with per-workday load, left today, monthly/day USD and verdict (`fits 9h` / `overtime` / `>12h/day` / `>24h/day`); current row highlighted; 2-tap row banks from today; 2-tap Re-sum for unlogged month minutes; custom goal opens goals view via `cat_open_goals_view`.
+- **Month total (`liveMinutes.js`):** exposes `unlogged = max(0, stats.monthlyMinutes − current-month log sum + today)`.
+- **Sessions (`SessionContext.js`):** new-day archive of previous day before reset (`archivePreviousDayIfNeeded`), `bankGoal` computes missing `perWorkday`, `__CAT_SET_GOAL` sets workday anchor with `perWorkdayFromTarget`.
+- **Calendar (`IdleMonthCalendar.js`):** one even month pace grades past/today/future; 6.5/Wk Sunday is a half workday (`optionalWorkdayKind === 'full'` only rests); header shows even pace + catch-up need.
+- **Tests:** `catchUpPlan.test.js`, `liveMinutes.test.js`, `goalOptions.test.js`, `GoalOptionsCard.test.js`, `IdleMonthCalendar.test.js`.
+
 ## v4.246.0 - AssemblyAI language stickiness + no silent relay death
 
 - **Gateway (`server.py`):** `aai_turn_lang` + per-socket `last_lang` → partials without `language_code` inherit the last language (words + `detected_language`); `aai_text_covered` only within the same `turn_order` and never for `end_of_turn`; `drain_pcm`/`feed` send/write failures surface `provider_unreachable` + close instead of a silent `break`; `build_aai_url` sets `min_turn_silence=300` / `max_turn_silence=900` (env `ASSEMBLYAI_MIN_TURN_SILENCE` / `ASSEMBLYAI_MAX_TURN_SILENCE`).

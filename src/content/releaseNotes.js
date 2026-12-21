@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.247.0',
+    id: 'scoreboard-one-truth-options',
+    highlightElementIds: [],
+    es: {
+      title: 'Scoreboard: una sola verdad + opciones Back on Track (v4.247.0)',
+      intro: 'El tablero y el chip de arriba ahora usan el mismo déficit. Debajo de los héroes ves cuánto hay que trabajar por día para cada meta, desde hoy, y podés fijarla con dos toques.',
+      sections: [{ heading: 'Nuevo', bullets: ['Tabla Back on Track: Piso 5,500m, $1,200, Growth, Actual y Legend con carga por día laboral, restante de hoy y veredicto (entra en 9h / horas extra / >12h / >24h).', 'Fila actual resaltada; dos toques en una fila la fija desde hoy.', 'Minutos del mes que no están en el log diario se muestran con Re-sum (dos toques).', 'Calendario: un solo ritmo base para todos los días; domingo de 6.5/semana es medio día (no descanso).', 'Día nuevo archiva el día anterior antes de resetear; metas guardadas sin per-workday lo calculan solas.'] }],
+    },
+    en: {
+      title: 'Scoreboard: one truth + Back on Track options (v4.247.0)',
+      intro: 'Board and header chip now share one deficit. Under the heroes you see how much to work per day for each goal, counted from today, and can bank one with two taps.',
+      sections: [{ heading: 'New', bullets: ['Back on Track table: 5,500m Floor, $1,200, Growth, Current and Legend with per-workday load, left today and verdict (fits 9h / overtime / >12h / >24h).', 'Current row highlighted; two taps on a row banks it from today.', 'Month minutes missing from the day log show a 2-tap Re-sum.', 'Calendar: one even pace grades every cell; 6.5/week Sunday is a half workday, not rest.', 'New day archives the previous day before reset; saved goals without per-workday compute it themselves.'] }],
+    },
+  },
+  {
     version: '4.246.0',
     id: 'aai-language-stickiness-relay-errors',
     highlightElementIds: [],
