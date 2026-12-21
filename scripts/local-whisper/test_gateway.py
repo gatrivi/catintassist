@@ -67,6 +67,13 @@ def test_aai_url():
     assert "language_codes" in url  # single-lang steering
     assert "language_codes" not in server.build_aai_url(None)  # multi = native code-switch
     assert "language_detection=true" in url  # v4.240.0: required for language_code in Turn
+    # v4.246.0: snappy turn ending without chopping short pauses (env-overridable).
+    assert "min_turn_silence=300" in url and "max_turn_silence=900" in url
+    os.environ["ASSEMBLYAI_MAX_TURN_SILENCE"] = "1500"
+    try:
+        assert "max_turn_silence=1500" in server.build_aai_url("multi")
+    finally:
+        os.environ.pop("ASSEMBLYAI_MAX_TURN_SILENCE", None)
 
 
 def test_aai_turn_to_result():
@@ -90,6 +97,17 @@ def test_aai_turn_to_result():
 
     interim = json.loads(server.aai_turn_to_result({"type": "Turn", "transcript": "hel", "end_of_turn": False}))
     assert interim["is_final"] is False  # interim turn stays a draft
+
+    # v4.246.0: partial without language_code inherits the socket's last language,
+    # so the app does not label Spanish as English via its pair.left default.
+    sticky = json.loads(server.aai_turn_to_result({
+        "type": "Turn", "transcript": "no se tal vez", "end_of_turn": False,
+        "words": [{"text": "no", "start": 0, "end": 200, "confidence": 0.9}],
+    }, fallback_lang="es"))
+    assert sticky["channel"]["detected_language"] == "es"
+    assert sticky["channel"]["alternatives"][0]["words"][0]["language"] == "es"
+    assert server.aai_turn_lang({"type": "Turn", "transcript": "x"}) is None
+    assert server.aai_turn_lang({"type": "Turn", "language_code": "en"}) == "en"
 
     # v4.240.0: detected language reaches every word + utterance is the final text.
     es = json.loads(server.aai_turn_to_result({
@@ -293,9 +311,12 @@ def test_aai_turn_identity():
     result = json.loads(server.aai_turn_to_result({**turn, "turn_is_formatted": True}))
     assert result["provider_turn_order"] == 7
     assert result["provider_turn_formatted"] is True
-    assert server.aai_text_covered("hello world", "hello world", False) is True
-    assert server.aai_text_covered("hello world again", "hello world", False) is False
-    assert server.aai_text_covered("hello world", "hello world", True) is False
+    assert server.aai_text_covered("hello world", "hello world", False, same_turn=True) is True
+    assert server.aai_text_covered("hello world again", "hello world", False, same_turn=True) is False
+    assert server.aai_text_covered("hello world", "hello world", True, same_turn=True) is False
+    # v4.246.0: a NEW turn opening with words from the previous final is not a resend.
+    assert server.aai_text_covered("no", "no, no, solo fijese", False, same_turn=False) is False
+    assert server.aai_text_covered("hello world", "hello world", False) is False
 
 
 def test_aai_connect_retries_transient_failure():

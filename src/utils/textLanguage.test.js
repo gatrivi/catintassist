@@ -15,6 +15,12 @@ describe('guessEnEs (v4.175.0)', () => {
     expect(guessEnEs('Bueno, la cita es el martes por la mañana')).toBe('es');
   });
 
+  test('v4.246.0: short Spanish drafts are recognized without provider tags', () => {
+    expect(guessEnEs('no sé tal vez será por')).toBe('es');
+    expect(guessEnEs('No, no, solo fíjese que hace como 3 días que lo hice.')).toBe('es');
+    expect(guessEnEs('I will call you tomorrow morning')).toBe('en');
+  });
+
   test('short or mixed text is not overruled', () => {
     expect(guessEnEs('Okay.')).toBe(null);
     expect(guessEnEs('Mhmm.')).toBe(null);

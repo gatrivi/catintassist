@@ -51,7 +51,7 @@ import {
   patchEngineCaption,
   CAPTION_PATCH_EVENT,
 } from "../utils/captionEngine";
-import { applyDeepgramTranscriptPayload, multiLangOf } from "../utils/applyDeepgramTranscriptPayload";
+import { applyDeepgramTranscriptPayload, definiteLangOf } from "../utils/applyDeepgramTranscriptPayload";
 import { createReplayCtxRefs } from "../utils/fixtureReplay";
 import { createLedger, ledgerApply, bubblesFrom, ledgerLoss } from "../utils/sttLedger";
 import { readLedgerShadowSwitch } from "../utils/sttLedgerShadow";
@@ -314,6 +314,10 @@ export const useDeepgram = () => {
 
   const langModeRef = useRef("auto");
   const languagePairRef = useRef(loadLanguagePair());
+  // v4.246.0: last language the provider actually reported per socket. A
+  // partial with no language_code inherits it instead of pair.left (English),
+  // so short Spanish drafts are not labelled EN and translated the wrong way.
+  const stickyLaneLangRef = useRef({});
   const reconnectStreamRef = useRef(null);
   const providerFallbackRef = useRef(null); // v4.235.5: one automatic provider fallback per call/connect
   const micTestModeRef = useRef(false);
@@ -1921,10 +1925,13 @@ export const useDeepgram = () => {
             speechFinal: !!speechFinal,
           });
 
-          const socketLaneLang =
-            lang === "multi"
-              ? multiLangOf(received, pair.left) // v4.199.0: word vote
-              : lang;
+          let socketLaneLang = lang;
+          if (lang === "multi") {
+            const definite = definiteLangOf(received);
+            if (definite) stickyLaneLangRef.current[lang] = definite;
+            socketLaneLang =
+              definite || stickyLaneLangRef.current[lang] || pair.left; // v4.246.0: sticky fallback
+          }
           const laneSide = laneSideForLang(socketLaneLang, pair);
 
       // v4.87.2: live refs — this closure may predate the auto-start it

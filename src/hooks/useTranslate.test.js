@@ -181,4 +181,30 @@ describe('useTranslate request loop', () => {
     await settle();
     expect(mockTranslateWithFallback).toHaveBeenCalledTimes(3);
   });
+
+  it('v4.246.0: drops a frozen translation when the source direction flips', async () => {
+    mockTranslateWithFallback.mockImplementation(async ({ sLang }) => ({
+      text: sLang === 'en' ? 'No lo sé' : "I don't know",
+      engineId: 'local',
+      quality: 'ok',
+      failures: [],
+      tried: ['local'],
+    }));
+    const { result, rerender } = renderHook(
+      ({ t, l }) => useTranslate(t, l, null, false, 'fast', 0, { captionId: 'cap-dir' }),
+      { initialProps: { t: 'no se', l: 'en' } },
+    );
+    await settle();
+    expect(mockTranslateWithFallback.mock.calls[0][0]).toMatchObject({ sLang: 'en', tLang: 'es' });
+    expect(result.current.translation).toBe('No lo sé');
+
+    await act(async () => {
+      rerender({ t: 'no se', l: 'es' });
+      jest.advanceTimersByTime(400);
+    });
+    await settle();
+    const lastCall = mockTranslateWithFallback.mock.calls[mockTranslateWithFallback.mock.calls.length - 1][0];
+    expect(lastCall).toMatchObject({ sLang: 'es', tLang: 'en' });
+    expect(result.current.translation).toBe("I don't know");
+  });
 });

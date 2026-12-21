@@ -470,13 +470,16 @@ export const reduceTranscriptEvent = (prev, event, ctx) => {
   // emails and SSNs (live call 10-16). Inside a bubble that already has text
   // in the other lane, multi text joins that lane. A NEW bubble keeps the
   // detected language (reset below), so speaker switches still translate.
+  // v4.246.0: only NEUTRAL chunks (digits/email/"ok"/"sí") join the other
+  // lane. Real words in the other language may flip the bubble — otherwise a
+  // mislabeled draft pinned the whole bubble to the wrong language forever.
   const multiLaneFor = (row) => {
     if (channelKey !== 'multi' || !row || isSilentBreak) return eventLaneSide;
     const other = eventLaneSide === 'en' ? 'es' : 'en';
     const hasThis = String(row[`${eventLaneSide}Finalized`] || '').trim();
     const hasOther =
       String(row[`${other}Finalized`] || '').trim() || String(row[`${other}Interim`] || '').trim();
-    return !hasThis && hasOther ? other : eventLaneSide;
+    return !hasThis && hasOther && isLanguageNeutralChunk(transcript) ? other : eventLaneSide;
   };
   let laneSide = multiLaneFor(last);
   // v4.123.0: previous bubble already ended in sentence-final punctuation and a

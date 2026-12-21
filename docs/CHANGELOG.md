@@ -2,6 +2,14 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.246.0 - AssemblyAI language stickiness + no silent relay death
+
+- **Gateway (`server.py`):** `aai_turn_lang` + per-socket `last_lang` → partials without `language_code` inherit the last language (words + `detected_language`); `aai_text_covered` only within the same `turn_order` and never for `end_of_turn`; `drain_pcm`/`feed` send/write failures surface `provider_unreachable` + close instead of a silent `break`; `build_aai_url` sets `min_turn_silence=300` / `max_turn_silence=900` (env `ASSEMBLYAI_MIN_TURN_SILENCE` / `ASSEMBLYAI_MAX_TURN_SILENCE`).
+- **App (`useDeepgram.js`, `applyDeepgramTranscriptPayload.js`):** `definiteLangOf` + per-socket sticky fallback instead of `pair.left`; same-turn final with a definite language re-labels `row.lang`, moves text to the right lane and clears the stale lane (neutral digits/email stay put); a shorter contained final now seals the bubble instead of being dropped.
+- **Caption engine (`captionEngine.js`):** `multiLaneFor` joins the other lane only for neutral chunks; real words may flip.
+- **Translation (`useTranslate.js`, `textLanguage.js`):** a source-direction flip drops the frozen wrong-language translation and re-requests; added unambiguous Spanish markers for short drafts.
+- **Tests:** `test_gateway.py` (27/27), `applyDeepgramTranscriptPayload.test.js`, `captionEngine.multiLane.test.js`, `textLanguage.test.js`, `useTranslate.test.js`.
+
 ## v4.245.0 - Gateway watchdog + pre-CONNECT health strip
 
 - **Gateway (`server.py`):** plain HTTP `GET /health` via `process_request` (JSON `{ok, service:"catint-stt-gateway", provider, pid}`, CORS `*`); WS upgrades unchanged.

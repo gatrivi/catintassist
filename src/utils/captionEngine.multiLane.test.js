@@ -22,6 +22,18 @@ describe('multi socket: mixed-language bubble keeps every piece', () => {
     const { rows } = replayFixtureEvents({ events: [fin('How are you today?', 1, 'en'), fin('Estoy bien, gracias.', 2, 'es')] });
     expect(rows[rows.length - 1].lang).toBe('es');
   });
+  test('v4.246.0: real words in the other language flip the bubble', () => {
+    const { rows } = replayFixtureEvents({
+      events: [
+        fin('Hello there', 1, 'en'),
+        fin('Me llamo Juan Pérez y necesito ayuda con mi cita', 2, 'es'),
+      ],
+    });
+    const row = rows[rows.length - 1];
+    expect(row.lang).toBe('es');
+    expect(row.text).toContain('Me llamo Juan');
+    expect(String(row.enFinalized || '')).not.toContain('Me llamo');
+  });
   test('two-socket mode untouched (lanes are parallel copies there)', () => {
     const out = shown([fin('Mi número es', 1, 'es', 'es'), fin('my number is', 2, 'en', 'en')]);
     expect(out).not.toContain('Mi número es my number is');

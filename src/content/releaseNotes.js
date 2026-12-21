@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.246.0',
+    id: 'aai-language-stickiness-relay-errors',
+    highlightElementIds: [],
+    es: {
+      title: 'AssemblyAI: idioma pegajoso y errores de audio visibles (v4.246.0)',
+      intro: 'Los borradores en español conservan su idioma, los finales corrigen burbujas mal etiquetadas, los inicios repetidos ya no se pierden y un relé de audio caído muestra error en vez de quedarse mudo. Pausa de turno 900 ms.',
+      sections: [{ heading: 'Arreglos', bullets: ['Parcial sin language_code hereda el último idioma del socket (gateway + app).', 'Final del mismo turno con idioma definido re-etiqueta la burbuja y la mueve de carril; dígitos/correo nunca se mueven.', 'Filtro de texto cubierto solo dentro del mismo turno; un final más corto sella la burbuja.', 'Fallo del relé de audio muestra provider_unreachable en vez de morir en silencio.', 'Silencio de turno 300/900 ms (configurable por env).', 'Cambio de dirección de traducción descarta la traducción vieja en el idioma equivocado.'] }],
+    },
+    en: {
+      title: 'AssemblyAI: sticky language + visible relay errors (v4.246.0)',
+      intro: 'Spanish drafts keep their language, finals correct mislabeled bubbles, repeated starts are no longer dropped, and a dead audio relay shows an error instead of going quiet. Turn hold 900 ms.',
+      sections: [{ heading: 'Fixes', bullets: ['Partial without language_code inherits the socket\'s last language (gateway + app).', 'Same-turn final with a definite language re-labels the bubble and moves it to the right lane; digits/email never move.', 'Text-coverage filter only within the same turn; a shorter final still seals the bubble.', 'Audio relay failure surfaces provider_unreachable instead of dying silently.', 'Turn silence 300/900 ms (env-overridable).', 'Translation direction flip drops the old wrong-language translation.'] }],
+    },
+  },
+  {
     version: '4.245.0',
     id: 'gateway-watchdog-preflight',
     highlightElementIds: [],

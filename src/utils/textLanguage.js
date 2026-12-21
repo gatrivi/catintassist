@@ -24,6 +24,19 @@ const ES_WORDS = new Set([
   'sí', 'pero', 'como', 'muy', 'bien', 'hay', 'tiene', 'qué', 'porque', 'del',
   'al', 'yo', 'eso', 'este', 'ella', 'él', 'nos', 'tengo', 'puede', 'cuando',
   'también', 'ya', 'más', 'bueno', 'pues', 'entonces', 'ahora',
+  // v4.246.0: unambiguous everyday Spanish markers (AssemblyAI partials have
+  // no language_code; short drafts like "no sé tal vez será por" used to fail
+  // the guess and fall back to English). English-colliding words (no, me, he,
+  // son, era, va, has, si, solo) are deliberately absent.
+  'sé', 'tal', 'vez', 'será', 'días', 'hace', 'fíjese', 'verdad', 'señor',
+  'señora', 'gracias', 'dónde', 'cómo', 'quién', 'cuál', 'cuánto', 'siempre',
+  'nunca', 'hoy', 'ayer', 'mañana', 'semana', 'mes', 'año', 'trabajo', 'seguro',
+  'número', 'teléfono', 'dirección', 'nombre', 'apellido', 'cuenta', 'pago',
+  'dinero', 'pesos', 'dólares', 'médico', 'doctora', 'cita', 'receta',
+  'medicina', 'pastilla', 'dolor', 'fecha', 'nacimiento', 'hija', 'hijo',
+  'esposa', 'esposo', 'familia', 'puedo', 'hacer', 'dice', 'dijo', 'estoy',
+  'estaba', 'después', 'antes', 'mal', 'mucho', 'poco', 'menos', 'aquí', 'ahí',
+  'así',
 ]);
 const ES_MARKS = /[ñáéíóú¿¡]/i;
 

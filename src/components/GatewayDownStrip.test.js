@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GatewayDownStrip } from './GatewayDownStrip';
 import { readSttProvider, saveSttProvider } from '../utils/sttProvider';
+import { APP_VERSION } from '../constants/version';
 
 jest.mock('../utils/deepgramRuntimeKey', () => ({
   hasConfiguredDeepgramKey: jest.fn(() => true),
@@ -28,7 +29,7 @@ describe('GatewayDownStrip (v4.245.0)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/assemblyai gateway offline/i);
     expect(alert).toHaveTextContent(/run\.ps1 --provider assemblyai/);
-    expect(alert).toHaveTextContent(/v4\.245\.0/);
+    expect(alert).toHaveTextContent(new RegExp(APP_VERSION.replace(/\./g, '\\.')));
 
     const before = probeImpl.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));

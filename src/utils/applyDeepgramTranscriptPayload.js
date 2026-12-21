@@ -3,6 +3,8 @@
  * Live WS and fixture replay both use this — no React setters.
  */
 import {
+  dominantLaneSide,
+  isLanguageNeutralChunk,
   mergeCaptionsForUi,
   reduceTranscriptEvent,
   splitCaptionRows,
@@ -15,9 +17,11 @@ import { guessEnEs } from "./textLanguage";
  * Was: `languages[0]` — Deepgram's list, NOT a vote, so a Spanish sentence
  * opening with "OK" could land in the English lane (wrong-way translation).
  * Now: each word carries its own `language`; the majority of real words wins
- * (digits don't vote). No word tags → the old order (detected → languages[0]).
+ * (digits don't vote). No word tags → text evidence → detected → languages[0].
+ * v4.246.0: `definiteLangOf` returns null when the provider gave NO evidence
+ * (so the caller can use its sticky memory instead of pair.left).
  */
-export const multiLangOf = (payload, fallback = "en") => {
+export const definiteLangOf = (payload) => {
   const alt = payload?.channel?.alternatives?.[0];
   const votes = {};
   (alt?.words || []).forEach((w) => {
@@ -33,8 +37,11 @@ export const multiLangOf = (payload, fallback = "en") => {
   // flip Spanish bubbles to the wrong column. Clear text evidence wins.
   const textGuess = guessEnEs(alt?.transcript || "");
   if (textGuess) return textGuess;
-  return payload?.channel?.detected_language || alt?.languages?.[0] || fallback;
+  return payload?.channel?.detected_language || alt?.languages?.[0] || null;
 };
+
+export const multiLangOf = (payload, fallback = "en") =>
+  definiteLangOf(payload) || fallback;
 
 const compareText = (s) => String(s || '')
   .toLowerCase()
@@ -117,17 +124,37 @@ export function applyDeepgramTranscriptPayload({
 
   // v4.243.1: same-turn AssemblyAI events are cumulative/resends. Merge ONLY
   // the duplicated part; never shrink the bubble and never print it again.
+  // v4.246.0: a definite language on the final now corrects the row's label
+  // (a Spanish draft mislabeled EN by fallback used to keep lang=en forever →
+  // translation ran EN→ES and produced a Spanish paraphrase).
   if (providerTurnOrder != null && prevLast && prevLast.providerTurnOrder === providerTurnOrder) {
     const incoming = String(transcript).trim();
     const current = String(prevLast.text || '').trim();
     const currentCmp = compareText(current);
     const incomingCmp = compareText(incoming);
-    const finalLane = `${resolvedLaneSide}Finalized`;
-    const interimLane = `${resolvedLaneSide}Interim`;
+    const done = !!(isFinal || speechFinal);
+    const definiteLang = definiteLangOf(payload);
+    const rowSide = prevLast.lang
+      ? laneSideForLang(prevLast.lang, pair)
+      : dominantLaneSide(prevLast);
+    const neutral = isLanguageNeutralChunk(incoming);
+    const flipSide = definiteLang && !neutral ? laneSideForLang(definiteLang, pair) : null;
+    const willFlip = Boolean(flipSide) && rowSide && flipSide !== rowSide;
+    // Neutral chunks (digits/email) stay in the lane the bubble already uses;
+    // real words in another language may move the bubble.
+    const eventSide = flipSide || (neutral && rowSide ? rowSide : resolvedLaneSide);
+    const finalLane = `${eventSide}Finalized`;
+    const interimLane = `${eventSide}Interim`;
     const finalize = (text) => {
-      const done = !!(isFinal || speechFinal);
+      const cleared = {};
+      if (willFlip) {
+        const other = eventSide === 'en' ? 'es' : 'en';
+        cleared[`${other}Finalized`] = '';
+        cleared[`${other}Interim`] = '';
+      }
       return {
         ...prevLast,
+        ...cleared,
         text,
         [finalLane]: done ? text : '',
         [interimLane]: done ? '' : text,
@@ -137,19 +164,36 @@ export function applyDeepgramTranscriptPayload({
         interimStart: done ? undefined : startTime,
         audioEnd: done ? { ...(prevLast.audioEnd || {}), [channelKeyOverride ?? lane]: startTime + duration } : prevLast.audioEnd,
         providerTurnFormatted,
+        ...(flipSide ? { lang: definiteLang } : {}),
       };
     };
 
-    if (!incomingCmp || (currentCmp && currentCmp === incomingCmp) || (currentCmp && currentCmp.includes(incomingCmp))) {
+    const contained = !incomingCmp ||
+      (currentCmp && (currentCmp === incomingCmp || currentCmp.includes(incomingCmp)));
+    if (contained) {
+      if (done && currentCmp) {
+        // A shorter/equal final still seals the bubble (never shrink the text).
+        const sealed = finalize(current);
+        const rewritten = [...prevRows.slice(0, -1), sealed];
+        return {
+          nextEngineState: splitCaptionRows(rewritten),
+          nextRows: rewritten,
+          debug: { turnDuplicateDropped: true, turnMerged: true, transcript: incoming.slice(0, 160), isFinal, startTime },
+        };
+      }
       return {
         nextEngineState: splitCaptionRows(prevRows),
         nextRows: prevRows,
         debug: { turnDuplicateDropped: true, transcript: incoming.slice(0, 160), isFinal, startTime },
       };
     }
-    const mergedText = currentCmp && incomingCmp.includes(currentCmp)
+    // On a lane flip the final is the complete re-transcription of the same
+    // audio: use it directly instead of merging stale words from the old label.
+    const mergedText = willFlip
       ? incoming
-      : mergeByWordSpans(current, prevLast.words, words);
+      : (currentCmp && incomingCmp.includes(currentCmp)
+        ? incoming
+        : mergeByWordSpans(current, prevLast.words, words));
     const updated = finalize(mergedText);
     const rewritten = [...prevRows.slice(0, -1), updated];
     return {

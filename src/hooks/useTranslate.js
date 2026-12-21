@@ -173,6 +173,7 @@ export const useTranslate = (
   const [translationMeta, setTranslationMeta] = useState(emptyMeta);
 
   const langPairRef = useRef(null);
+  const lastLangPairRef = useRef('');
   const prevTextRef = useRef('');
   const lastTranslatedTextRef = useRef('');
   const lastWordCountRef = useRef(0);
@@ -323,6 +324,21 @@ export const useTranslate = (
       }
       return;
     }
+
+    // v4.246.0: if the source language flips (a draft was mislabeled EN, then
+    // the final corrected it to ES), the old translation is in the WRONG
+    // direction (Spanish paraphrase). Drop it and re-request — never freeze it.
+    if (lastLangPairRef.current && lastLangPairRef.current !== currentLangPair) {
+      langPairRef.current = null;
+      lastTranslatedTextRef.current = '';
+      lastWordCountRef.current = 0;
+      hasGoodTranslationRef.current = false;
+      translationRef.current = '';
+      setTranslation('');
+      setIsStale(false);
+      setEngineStatus('translating');
+    }
+    lastLangPairRef.current = currentLangPair;
 
     const isSplitRewrite =
       prevTextRef.current && !isIncrementalTranscriptGrowth(prevTextRef.current, normText);

@@ -208,3 +208,4 @@
 | 2026-12-15T16:38:30.554Z | 0e7a4f1 | v4.242.0 soundboard monitor |
 | 2026-12-20T17:28:36.004Z | fa8e549 | v4.244.0 assemblyai hotfixes |
 | 2026-12-20T18:25:53.882Z | f2cace7 | v4.244.1 assemblyai default + gateway stop fix |
+| 2026-12-21T14:08:52.680Z | 9cfa840 | v4.245.0 gateway watchdog + preflight |
