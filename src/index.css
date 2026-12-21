@@ -8832,6 +8832,7 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   padding: 4px 10px; font-size: 13px; font-weight: 600;
   background: #92400e; color: #fff;
 }
+.gateway-down-strip { position: static; border-radius: 6px; margin: 4px 8px; }
 .provider-down-text { flex: 1 1 200px; min-width: 0; }
 .provider-down-banner button {
   background: #fff; color: #92400e; border: 0; border-radius: 4px;

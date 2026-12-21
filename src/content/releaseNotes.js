@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.245.0',
+    id: 'gateway-watchdog-preflight',
+    highlightElementIds: [],
+    es: {
+      title: 'Gateway STT vigilado + aviso antes de CONNECT',
+      intro: 'El gateway en 127.0.0.1:59211 ahora arranca solo al iniciar sesión (watch-gateway.ps1, oculto, un solo supervisor) y responde /health. Si está caído, la app muestra una franja ámbar antes de CONNECT con Reintentar o Usar Deepgram (manual, nunca automático).',
+      sections: [{ heading: 'Nuevo', bullets: ['watch-gateway.ps1: arranque al logon, backoff y sin duplicados.', 'GET /health en el gateway.', 'Franja ámbar de pre-flight + botón Usar Deepgram.'] }],
+    },
+    en: {
+      title: 'STT gateway watchdog + pre-CONNECT warning',
+      intro: 'The gateway on 127.0.0.1:59211 now starts itself at logon (watch-gateway.ps1, hidden, single supervisor) and answers /health. If it is down, the app shows an amber strip before CONNECT with Retry or Use Deepgram (manual, never automatic).',
+      sections: [{ heading: 'New', bullets: ['watch-gateway.ps1: logon auto-start, backoff, no duplicates.', 'GET /health on the gateway.', 'Amber pre-flight strip + Use Deepgram button.'] }],
+    },
+  },
+  {
     version: '4.244.1',
     id: 'assemblyai-default-hotfix',
     highlightElementIds: [],

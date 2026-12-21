@@ -43,4 +43,6 @@ s.log
 scripts/local-whisper/.venv/
 scripts/local-whisper/server.out.log
 scripts/local-whisper/server.err.log
+scripts/local-whisper/watch-gateway.log
+scripts/local-whisper/watch-gateway.log.old
 scripts/local-whisper/__pycache__/

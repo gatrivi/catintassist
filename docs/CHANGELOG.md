@@ -2,6 +2,13 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.245.0 - Gateway watchdog + pre-CONNECT health strip
+
+- **Gateway (`server.py`):** plain HTTP `GET /health` via `process_request` (JSON `{ok, service:"catint-stt-gateway", provider, pid}`, CORS `*`); WS upgrades unchanged.
+- **Watchdog (`scripts/local-whisper/watch-gateway.ps1`):** hidden supervisor for `127.0.0.1:59211`; single instance (named mutex), never spawns over a live port, 5s→60s backoff, auto-starts at logon via Startup shortcut.
+- **App (`GatewayDownStrip.js`, `gatewayHealth.js`):** pre-flight probe every 15s (and on focus/provider change); amber strip when gateway is down with Retry + explicit **Use Deepgram** (disabled if no key); hidden while `ProviderDownBanner` shows upstream outage. Never auto-switches.
+- **Tests:** `gatewayHealth.test.js`, `GatewayDownStrip.test.js`, `test_gateway.py` `/health` cases.
+
 ## v4.244.1 - AssemblyAI default + gateway streaming hotfix
 
 - **Default STT (`sttProvider.js`, `languageConfig.js`, `server.py`):** AssemblyAI is now the default provider in app and gateway; unset `catint_stt_provider_v1` forces one `multi` socket.

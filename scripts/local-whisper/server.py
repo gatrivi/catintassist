@@ -564,6 +564,35 @@ def parse_query(path):
     return out
 
 
+def gateway_health(path, default_provider=None):
+    """Pure /health payload for plain HTTP GET (v4.245.0). None = not /health."""
+    if (path or "").split("?", 1)[0].rstrip("/") != "/health":
+        return None
+    return {
+        "ok": True,
+        "service": "catint-stt-gateway",
+        "provider": default_provider or DEFAULT_PROVIDER,
+        "pid": os.getpid(),
+    }
+
+
+async def process_http_request(connection, request):
+    """Answer HTTP GET /health; every other path is a WebSocket upgrade."""
+    payload = gateway_health(getattr(request, "path", ""))
+    if payload is None:
+        return None
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    body = json.dumps(payload).encode("utf-8")
+    headers = Headers({
+        "Content-Type": "application/json",
+        "Content-Length": str(len(body)),
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "no-store",
+    })
+    return Response(200, "OK", headers, body)
+
+
 def max_buffer_for(provider):
     """Hard-finalize cap per provider.
 
@@ -850,7 +879,10 @@ async def main_async(host, port, model_size, device, compute, default_provider):
         MODEL, used = load_model(model_size, device, compute)
     import websockets
     print(f"[gateway] ready  ws://{host}:{port}/v1/listen  (default_provider={default_provider}, whisper={used})")
-    async with websockets.serve(handle, host, port, max_size=16 * 1024 * 1024):
+    async with websockets.serve(
+        handle, host, port, max_size=16 * 1024 * 1024,
+        process_request=process_http_request,
+    ):
         await asyncio.Future()  # run forever
 
 

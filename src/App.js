@@ -11,6 +11,7 @@ import { DictionaryTool } from "./components/DictionaryTool";
 import { SilenceGuardian } from "./components/SilenceGuardian";
 import { SttStallBanner } from "./components/SttStallBanner";
 import { ProviderDownBanner } from "./components/ProviderDownBanner";
+import { GatewayDownStrip } from "./components/GatewayDownStrip";
 import { AutopilotGuard } from "./components/AutopilotGuard";
 import { DeskExerciseWidget } from "./components/DeskExerciseWidget";
 import { RosaryWidget } from "./components/RosaryWidget";
@@ -1095,6 +1096,9 @@ const Dashboard = () => {
         }}
         soundboardOpen={isSoundboardStudio}
       />
+
+      {/* v4.245.0: gateway down before CONNECT = amber strip + explicit Use Deepgram */}
+      <GatewayDownStrip providerDown={providerDown} />
 
       {!(isActive || isZombieCall) && workspaceView === "scoreboard" && (
         <OffCallWorkspace

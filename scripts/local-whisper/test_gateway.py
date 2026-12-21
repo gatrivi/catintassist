@@ -363,9 +363,38 @@ def test_aai_error_text():
     assert server.aai_error_text(None) is None
 
 
+def test_gateway_health():
+    h = server.gateway_health("/health")
+    assert h and h["ok"] is True and h["service"] == "catint-stt-gateway", h
+    assert h["provider"] == server.DEFAULT_PROVIDER
+    assert server.gateway_health("/health?x=1")["ok"] is True
+    assert server.gateway_health("/v1/listen?language=multi") is None
+    assert server.gateway_health("") is None
+
+
+def test_health_http_response():
+    class Req:
+        path = "/health"
+
+    class ListenReq:
+        path = "/v1/listen?language=multi&provider=assemblyai"
+
+    async def run():
+        r = await server.process_http_request(None, Req())
+        assert r.status_code == 200, r
+        body = json.loads(r.body.decode("utf-8"))
+        assert body["ok"] is True
+        assert r.headers.get("Access-Control-Allow-Origin") == "*"
+        assert await server.process_http_request(None, ListenReq()) is None
+
+    asyncio.run(run())
+
+
 if __name__ == "__main__":
     test_default_provider_is_assemblyai()
     test_aai_error_text()
+    test_gateway_health()
+    test_health_http_response()
     test_filter_no_speech()
     test_parse_query()
     test_pcm_to_wav()
@@ -389,4 +418,4 @@ if __name__ == "__main__":
     test_aai_turn_identity()
     test_aai_connect_retries_transient_failure()
     test_provider_close_reason_and_flush_close()
-    print("PASS test_gateway (25 tests)")
+    print("PASS test_gateway (27 tests)")
