@@ -59,6 +59,7 @@ import { applyThemePalette, loadThemePalette } from "./utils/themePalette";
 import { setSttActive } from "./utils/routeDiagnostics";
 import { shouldHealConnect } from "./utils/connectEvidence";
 import { isWellbeingDockEnabled } from "./utils/wellbeingDock";
+import { breakCycle } from "./utils/breakState";
 import {
   isComponentVisible,
   useComponentVisibilityRefresh,
@@ -115,6 +116,7 @@ const Dashboard = () => {
     isOnAvail,
     isZombieCall,
     minutesSinceLastBreak,
+    breakSeconds,
     startSession,
     cancelHipaaDisconnectGrace,
     clearZombieState,
@@ -558,7 +560,8 @@ const Dashboard = () => {
     return () => clearInterval(iv);
   }, [isActive, isBreakActive]);
 
-  const isBurnoutWarning = !isBreakActive && minutesSinceLastBreak > 110;
+  const workCycle = breakCycle({ minutesSinceLastBreak, isBreakActive, breakSeconds });
+  const isBurnoutWarning = !isBreakActive && workCycle.tone === 'bad';
   // PRIORITY FIX: isActive (Call) must always block app-idle vignette
   const stateClass = isActive
     ? "app-active"
@@ -778,24 +781,23 @@ const Dashboard = () => {
     return () => window.removeEventListener("cat_set_mic_mode", onSetMicMode);
   }, [setMicTestMode]);
 
-  // Micro-break nudge: top bar color shifts when working too long without a break
+  // 50m work / 5–10m break cycle: top bar goes amber at 50m, red at 60m.
+  const cycleColor = workCycle.tone === 'bad' ? "#ef4444" : workCycle.tone === 'warn' ? "#f59e0b" : "#10b981";
   const micBarColor =
     connectionState === "error"
       ? "#ef4444"
       : isZombieCall && connectionState !== "connected"
       ? "#f59e0b"
-      : isActive && minutesSinceLastBreak > 110
-        ? "#f59e0b"
-        : isActive && minutesSinceLastBreak > 90
-          ? "#f59e0b"
-          : "#10b981";
+      : (isActive || isBreakActive)
+        ? cycleColor
+        : "#10b981";
   const micBarShadow =
     connectionState === "error"
       ? "0 0 8px #ef4444"
       : isZombieCall && connectionState !== "connected"
         ? "0 0 8px #f59e0b"
-      : isActive && minutesSinceLastBreak > 90
-        ? "0 0 8px #f59e0b"
+      : (isActive || isBreakActive)
+        ? `0 0 8px ${cycleColor}`
         : "0 0 8px #10b981";
 
   // v4.215.0: Off-call & in-call silence chime — tune adapts to pace/break and alerts on mid-call silence (>1m un-held or >15m hold)
@@ -803,6 +805,7 @@ const Dashboard = () => {
   useOffCallChimer({
     isActive,
     isBreakActive,
+    breakSeconds,
     isOnAvail,
     isHold,
     holdSeconds,

@@ -25,18 +25,18 @@ describe('offCallChime', () => {
       expect(tune).toBeNull();
     });
 
-    test('silences chime (returns null) during healthy break (breakLeft >= 15)', () => {
-      const tune = resolveOffCallChimeTone({ isBreakActive: true, breakLeft: 45 });
-      expect(tune).toBeNull();
+    test('silences chime (returns null) during healthy 5–10m break', () => {
+      expect(resolveOffCallChimeTone({ isBreakActive: true, breakSeconds: 300 })).toBeNull();
+      expect(resolveOffCallChimeTone({ isBreakActive: true, breakSeconds: 600 })).toBeNull();
     });
 
-    test('resolves break_low when on break and breakLeft < 15 and > 0', () => {
-      const tune = resolveOffCallChimeTone({ isBreakActive: true, breakLeft: 10 });
+    test('resolves break_low when on break under 5m', () => {
+      const tune = resolveOffCallChimeTone({ isBreakActive: true, breakSeconds: 299 });
       expect(tune.id).toBe('break_low');
     });
 
-    test('resolves break_overtime when on break and breakLeft <= 0', () => {
-      const tune = resolveOffCallChimeTone({ isBreakActive: true, breakLeft: 0 });
+    test('resolves break_overtime when on break over 10m', () => {
+      const tune = resolveOffCallChimeTone({ isBreakActive: true, breakSeconds: 601 });
       expect(tune.id).toBe('break_overtime');
     });
 

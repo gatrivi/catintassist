@@ -156,12 +156,12 @@ describe('useOffCallChimer', () => {
     expect(offCallChime.playOffCallChime).not.toHaveBeenCalled();
   });
 
-  test('silences chime during healthy break (breakLeft >= 15)', () => {
+  test('silences chime during healthy 5–10m break', () => {
     renderHook(() =>
       useOffCallChimer({
         isActive: false,
         isBreakActive: true,
-        stats: { dailyBreakMinutes: 20 },
+        breakSeconds: 420, // 7m
       })
     );
 
@@ -172,12 +172,12 @@ describe('useOffCallChimer', () => {
     expect(offCallChime.playOffCallChime).not.toHaveBeenCalled();
   });
 
-  test('chimes warning when break time is low (<15m)', () => {
+  test('chimes a gentle reminder when break is under 5m', () => {
     renderHook(() =>
       useOffCallChimer({
         isActive: false,
         isBreakActive: true,
-        stats: { dailyBreakMinutes: 80 }, // 90 - 80 = 10m left
+        breakSeconds: 180, // 3m
       })
     );
 
@@ -188,6 +188,24 @@ describe('useOffCallChimer', () => {
     expect(offCallChime.playOffCallChime).toHaveBeenCalledTimes(1);
     const playedTune = offCallChime.playOffCallChime.mock.calls[0][0];
     expect(playedTune.id).toBe('break_low');
+  });
+
+  test('chimes overtime when break passes 10m', () => {
+    renderHook(() =>
+      useOffCallChimer({
+        isActive: false,
+        isBreakActive: true,
+        breakSeconds: 660, // 11m
+      })
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(60000);
+    });
+
+    expect(offCallChime.playOffCallChime).toHaveBeenCalledTimes(1);
+    const playedTune = offCallChime.playOffCallChime.mock.calls[0][0];
+    expect(playedTune.id).toBe('break_overtime');
   });
 
   test('toggleChime switches enabled state and persists', () => {

@@ -153,7 +153,7 @@ const EmojiRow = ({ emoji, emptyEmoji, value, unitValue, maxValue, color = '#fff
 const DirectionalCue = ({
   connectionState,
   connectProgress,
-  pacePrediction, dailyGoal, totalDailyMins, breakLeft,
+  pacePrediction, dailyGoal, totalDailyMins, breakCycle,
   qualityScore, cutoffWarning, isActive, isBreakActive,
   isZombieCall, audioAttached,
   onAttachAudio, onAttachAudioFresh, onStartCall,
@@ -210,7 +210,7 @@ const DirectionalCue = ({
     const pace = pacePrediction?.label || '—';
     return {
       label: 'Shift',
-      text: `${left}m to daily goal · pace ETA ${pace} · ${Math.round(breakLeft)}m break left`,
+      text: `${left}m to daily goal · pace ETA ${pace}${breakCycle?.label ? ` · ${breakCycle.label}` : ''}`,
       color: '#fcd34d',
     };
   })();
@@ -235,9 +235,10 @@ const DirectionalCue = ({
   }
 
   if (isBreakActive) {
+    const toneColor = breakCycle?.tone === 'bad' ? '#ef4444' : breakCycle?.tone === 'ok' ? '#10b981' : '#f59e0b';
     return (
-      <div style={{ color: '#fb923c', fontWeight: 700, fontSize: '0.7rem' }}>
-        ☕ Break. Return soon to keep the momentum.
+      <div style={{ color: toneColor, fontWeight: 700, fontSize: '0.7rem' }}>
+        {breakCycle?.label || '☕ 0:00 · rest to 5m'} — 5–10 min break
       </div>
     );
   }
@@ -249,7 +250,6 @@ const DirectionalCue = ({
     if (goalsMet && h >= 18) return { text: '🌙 Daily goal reached and it\'s late. Rest up and win tomorrow? 💎', color: '#10b981' };
     if (goalsMet) return { text: '✅ Bounty secured — anything extra is pure profit 💎', color: '#10b981' };
     if (qualityScore?.goalUnreachable) return { text: `🎯 Adapt to ${qualityScore.suggestedGoal}m — still winnable.`, color: '#f97316' };
-    if (breakLeft <= 0) return { text: '⚠️ Break budget spent. Every idle minute costs.', color: '#f59e0b' };
     return { text: null, color: '#9dffed' };
   })();
 
@@ -485,7 +485,7 @@ const MomentumBar = ({ totalDailyMins, dailyGoal, shiftElapsedMins, isActive, mi
 // Props mirror the computed values already in DashboardHeader.
 export const GameScoreboard = ({ 
   liveDailyArs, dailyTargetArs, monthlyArs, monthlyTargetArs, stats, dailyGoal, totalDailyMins, totalOffCallMins, shiftElapsedMins,
-  pacePrediction, qualityScore, cutoffWarning, breakLeft, breakLimit, nextGoalLabel, nextMilestone, daysInMonth, currentDay, remainingDays, isActive, isBreakActive, onSwitchToNumbers, milestoneTargets,
+  pacePrediction, qualityScore, cutoffWarning, breakCycle = null, nextGoalLabel, nextMilestone, daysInMonth, currentDay, remainingDays, isActive, isBreakActive, onSwitchToNumbers, milestoneTargets,
   // v4.88.2: $1200-pace endgame plan (need / off-time by 18h and 23h)
   goalDayMin = 0,
   isEditingScoreboard, getCompensatedLogOff,
@@ -589,7 +589,7 @@ export const GameScoreboard = ({
         {showTips && (
           <DirectionalCue
             pacePrediction={pacePrediction} dailyGoal={dailyGoal}
-            totalDailyMins={totalDailyMins} breakLeft={breakLeft}
+            totalDailyMins={totalDailyMins} breakCycle={breakCycle}
             qualityScore={qualityScore} cutoffWarning={cutoffWarning}
             isActive={isActive} isBreakActive={isBreakActive}
             isZombieCall={isZombieCall}
@@ -675,38 +675,17 @@ export const GameScoreboard = ({
               );
             })()}
 
-            <EmojiRow
-              emoji="☕" emptyEmoji="🍵" className="emoji-break"
-              value={breakLeft} unitValue={15} maxValue={breakLimit}
-              isEditing={isEditingScoreboard} helpLabel="BREAK_DAY"
-              tooltipContent={`Remaining: ${Math.round(breakLeft)}m of ${breakLimit}m budget. ${breakLeft < 15 ? '⚠️ Budget low!' : 'Healthy reserve.'}`}
-              label={
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                  <span>break</span>
-                  <StatNumber value={breakLeft} suffix="m" size="xs" />
-                  <span>/</span>
-                  <StatNumber value={breakLimit} suffix="m" size="xs" />
-                </div>
-              }
-              sublabel={breakLeft > 0 ? 'READY' : 'SPENT'}
-              warnThreshold={0.5}
-            />
+            {/* v4.248.0: one cycle pill replaces the break-budget + stamina rows */}
+            <div
+              className={`scoreboard-break-cycle break-tone--${breakCycle?.tone || 'ok'}`}
+              title={`Break cycle: 5–10 min break for every 50 min worked. ${breakCycle?.detail || ''}`}
+            >
+              {breakCycle?.label || '⚡0/50m'}
+            </div>
 
-            <EmojiRow
-              emoji="🔋" value={totalDailyMins} unitValue={Math.max(1, stats.dailyBreakMinutes || 1)} maxValue={totalDailyMins * 1.2}
-              isEditing={isEditingScoreboard} helpLabel="STAMINA_RATIO"
-              tooltipContent={`Work-to-Break Ratio: ${(totalDailyMins / Math.max(1, stats.dailyBreakMinutes || 1)).toFixed(1)}x. (Goal: 5.3x). This measures how many minutes of work you produce for every 1 minute of break. Higher is better.`}
-              label={`stamina  ${(totalDailyMins / Math.max(1, stats.dailyBreakMinutes || 1)).toFixed(1)}x pace`}
-              sublabel={(totalDailyMins / Math.max(1, stats.dailyBreakMinutes || 1)) >= 5.3 ? 'ELITE' : 'REST NEEDED'}
-              color="#fb923c"
-            />
-            
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.1rem', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '0.1rem' }}>
                <div style={{ fontSize: '0.52rem', color: 'rgba(255,255,255,0.4)' }}>
                  🚪 LOG-OFF ESTIMATE: <strong style={{ color: '#fcd34d' }}>{getCompensatedLogOff ? getCompensatedLogOff() : '18:00'}</strong>
-               </div>
-               <div style={{ fontSize: '0.52rem', color: 'rgba(255,255,255,0.4)' }}>
-                 Ratio Target: <strong>5.3x</strong>
                </div>
             </div>
           </>

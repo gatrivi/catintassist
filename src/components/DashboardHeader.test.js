@@ -394,17 +394,15 @@ describe('header eval fixes (v4.164.0)', () => {
     expect(String(copiedLogoff)).toMatch(/\d/);
   });
 
-  test('a pill with no number is not advertised as copyable', () => {
+  test('a pill with no number is not rendered at all (v4.248.0)', () => {
     mockSession.isActive = true;
     mockSession.stats.callsToday = 0;
     render(<DashboardHeader connectionState="idle" />);
     fireEvent.click(document.getElementById('header-expand-btn'));
 
-    // The empty placeholder must not promise a copy it cannot do.
-    const empty = document.getElementById('pill-no-calls');
-    expect(empty).not.toBeNull();
-    expect(empty.getAttribute('role')).toBeNull();
-    expect(empty.style.cursor).toBe('default');
+    // No data → no ghost placeholder promising a copy it cannot do.
+    expect(document.getElementById('pill-no-calls')).toBeNull();
+    expect(document.getElementById('pill-no-rate')).toBeNull();
   });
 
   // The grab bar used to write maxHeight inline from localStorage, silently

@@ -2,6 +2,16 @@
 
 **Version source:** `src/constants/version.js` (must match `package.json` + top-right UI pill)
 
+## v4.248.0 - 50/5–10 break cycle in the HUD
+
+- **Cycle model (`breakState.js`):** constants `WORK_BLOCK_MINS=50`, `BREAK_MIN_MINS=5`, `BREAK_MAX_MINS=10`; `LONG_BREAK_STINT_SECS` derived (5m); pure `breakCycle()` → phase/tone/label/clock/detail (work green, due amber 50m, overdue red 60m; break amber <5m, green 5–10m, red >10m).
+- **HUD (`DashboardHeader.js`):** one cycle pill in the call micro-bar and expanded header; 9-cup 90m grid and income-card BREAK BUDGET removed; stamina metric uses 5x and m6 red at ≥5; ghost call/rate pills no longer render; off-call Avail toggle retained as compact `#header-offcall-mins`.
+- **Scoreboard (`GameScoreboard.js`):** break-budget + duplicate stamina rows replaced by one `scoreboard-break-cycle` pill; DirectionalCue reads `breakCycle`.
+- **Targets (`DailyTargetsChip.js`):** dropped the ☕ pair; hover shows break taken with the 50/5–10 rule.
+- **Chimes (`offCallChime.js`, `useOffCallChimer.js`, `App.js`):** break-window chimes use `breakSeconds` (`break_low` under 5m, `break_overtime` over 10m); mic bar/cycle colors follow `breakCycle`.
+- **CSS (`index.css`):** micro-bar center flex layout; `.break-cycle-pill` / `.call-micro-bar-cycle` / `.scoreboard-break-cycle` + `.break-tone--ok|warn|bad`; removed unused resource-drain styles.
+- **Tests:** `breakState.test.js` cycle cases, chime + chip/header suites updated. Full `npm test` green (186 files), production build green.
+
 ## v4.247.0 - Scoreboard one truth + Back on Track options
 
 - **Pace (`catchUpPlan.js`, `DailyTargetsChip.js`, `IdleRaceBoard.js`):** `scheduledExpectedByToday` / `scheduledDeficitMins` now alias the real workday-based deficit, so header chip and race board show the same number; anchored goals count workdays after `goalSetAt`; last-day guard fixed.

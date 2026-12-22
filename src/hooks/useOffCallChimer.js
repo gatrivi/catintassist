@@ -19,6 +19,7 @@ import { computeCatchUp } from '../utils/catchUpPlan';
 export const useOffCallChimer = ({
   isActive = false,
   isBreakActive = false,
+  breakSeconds = 0,
   isOnAvail = false,
   isHold = false,
   holdSeconds = 0,
@@ -69,9 +70,6 @@ export const useOffCallChimer = ({
       const goalMinutes = Number(stats?.goalMinutes) || 0;
       const monthlyMinutes = Number(stats?.monthlyMinutes) || 0;
       const dailyMinutes = Number(stats?.dailyMinutes) || 0;
-      const breakLimit = 90;
-      const breakUsed = Number(stats?.dailyBreakMinutes) || 0;
-      const breakLeft = Math.max(0, breakLimit - breakUsed);
 
       let deficitMins = 0;
       if (goalMinutes > 0) {
@@ -93,7 +91,7 @@ export const useOffCallChimer = ({
         isHold,
         holdSeconds,
         silenceSecs: 0,
-        breakLeft,
+        breakSeconds,
         idleSecs: 0,
         deficitMins,
       });
@@ -108,7 +106,7 @@ export const useOffCallChimer = ({
     } catch {
       return CHIME_TUNES.on_pace;
     }
-  }, [isActive, isBreakActive, isOnAvail, isHold, holdSeconds, stats, goalWorkDays]);
+  }, [isActive, isBreakActive, breakSeconds, isOnAvail, isHold, holdSeconds, stats, goalWorkDays]);
 
   // Off-call and in-call silence minute timers (wall-clock based)
   const offCallStartRef = useRef(0);
@@ -155,9 +153,6 @@ export const useOffCallChimer = ({
           const goalMinutes = Number(stats?.goalMinutes) || 0;
           const monthlyMinutes = Number(stats?.monthlyMinutes) || 0;
           const dailyMinutes = Number(stats?.dailyMinutes) || 0;
-          const breakLimit = 90;
-          const breakUsed = Number(stats?.dailyBreakMinutes) || 0;
-          const breakLeft = Math.max(0, breakLimit - breakUsed);
 
           let deficitMins = 0;
           if (goalMinutes > 0) {
@@ -183,7 +178,7 @@ export const useOffCallChimer = ({
             isActive: false,
             isBreakActive,
             isOnAvail,
-            breakLeft,
+            breakSeconds,
             idleSecs: elapsedSecs,
             deficitMins,
           });
@@ -272,6 +267,7 @@ export const useOffCallChimer = ({
   }, [
     isActive,
     isBreakActive,
+    breakSeconds,
     isOnAvail,
     isHold,
     holdSeconds,

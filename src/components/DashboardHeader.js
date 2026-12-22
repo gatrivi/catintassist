@@ -74,6 +74,7 @@ import {
 } from '../utils/languageConfig';
 import { DailyTargetsChip, computeGoalDay } from './DailyTargetsChip';
 import { loadHeaderToggle, saveHeaderToggle, shouldShowIoStrip } from '../utils/headerToggles';
+import { breakCycle, WORK_BLOCK_MINS } from '../utils/breakState';
 
 const OFF_CALL_METRICS_EXPANDED_KEY = 'catint_off_call_metrics_expanded_v1';
 const SCOREBOARD_MAX_VH_KEY = 'catint_scoreboard_max_vh';
@@ -182,40 +183,21 @@ const CopyPill = ({ id, title, copyText, copied, onCopy, style, children }) => {
   );
 };
 
-const StateIndicators = ({ state, breakMinutes, isZombie, silenceCount }) => {  const showSilenceTimer = silenceCount > 30;
+const StateIndicators = ({ state, cycle, isZombie, silenceCount }) => {  const showSilenceTimer = silenceCount > 30;
   if (state === 'call') {
     return (
       <div className="emoji-money" style={{ fontSize: '1.1rem', marginRight: '0.2rem' }}>💰</div>
     );
   }
   if (state === 'break') {
-    // 90 mins total budget. Each cup = 10 mins approx (total 9 cups)
-    const cups = 9;
-    const spentCups = Math.min(cups, Math.floor(breakMinutes / 10));
+    // v4.248.0: one pill replaces the retired 9-cup / 90m budget grid.
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-        <div className="resource-drain" title={`Break Budget: ${Math.floor(breakMinutes)}/90m used`} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1px' }}>
-          {Array.from({ length: cups }).map((_, i) => (
-            <span key={i} className={`resource-item ${i < spentCups ? 'spent' : ''}`} style={{ fontSize: '0.85rem', lineHeight: 1 }}>
-              {i < spentCups ? '🍵' : '☕'}
-            </span>
-          ))}
-        </div>
-        <span
-          style={{
-            fontSize: '0.65rem',
-            color: '#fb923c',
-            fontWeight: 600,
-            fontFamily: 'var(--font-mono)',
-            minWidth: '5.6ch',
-            visibility: showSilenceTimer ? 'visible' : 'hidden',
-            display: 'inline-block',
-            textAlign: 'center',
-          }}
-        >
-          {formatTime(silenceCount)}
-        </span>
-      </div>
+      <span
+        className={`break-cycle-pill break-cycle-pill--break break-tone--${cycle?.tone || 'warn'}`}
+        title={`${cycle?.detail || 'On break'} — 5–10 min break for every ${WORK_BLOCK_MINS} min worked`}
+      >
+        {cycle?.label || '☕ 0:00 · rest to 5m'}
+      </span>
     );
   }
   // Zombie
@@ -267,6 +249,79 @@ const StateIndicators = ({ state, breakMinutes, isZombie, silenceCount }) => {  
   );
 };
 
+/**
+ * v4.248.0: Worked / not-worked / left / log-off compact line.
+ *
+ * Single anchor: compensatedLogOff (18:00 + late + break). Breaks are shown
+ * parenthetically (bXm) inside OFF — never added on top of the off-call total,
+ * so `offCallMins` (avail + break, capped at clock since 09:00) is the source
+ * of truth for NOT WORKED.
+ *
+ * Past log-off: shows `+Xm OT` instead of a negative LEFT.
+ * Fits the 32px sticky row: mono, ~0.62rem, nowrap, no wrap.
+ */
+const WorkedNotWorkedLine = ({
+  onCallMins = 0,
+  offCallMins = 0,
+  breakMinutes = 0,
+  compensatedLogOff = '18:00',
+  minsToLogOff = 0,
+}) => {
+  const wk = Math.max(0, Math.round(Number(onCallMins) || 0));
+  const off = Math.max(0, Math.round(Number(offCallMins) || 0));
+  const b = Math.max(0, Math.round(Number(breakMinutes) || 0));
+  const past = minsToLogOff <= 0;
+  const ot = past ? Math.abs(Math.round(Number(minsToLogOff) || 0)) : 0;
+  const leftMins = past ? 0 : Math.round(Number(minsToLogOff) || 0);
+  const h = Math.floor(leftMins / 60);
+  const m = leftMins % 60;
+  const leftStr = h > 0 ? `${h}h${m}m` : `${m}m`;
+
+  return (
+    <span
+      id="header-worked-notworked"
+      className="header-worked-notworked"
+      role="text"
+      aria-label={
+        past
+          ? `Worked ${wk}m, off call ${off}m (break ${b}m), ${ot}m overtime past log off`
+          : `Worked ${wk}m, off call ${off}m (break ${b}m), ${leftStr} left, log off at ${compensatedLogOff}`
+      }
+      title={`Worked ${wk}m · Off call ${off}m (break ${b}m) · ${past ? 'past log off' : `log off ${compensatedLogOff}`}`}
+    >
+      <span className="wnw wk" aria-label={`Worked ${wk} minutes`}>
+        WK {wk}m
+      </span>
+      <span className="wnw sep" aria-hidden="true">
+        ·
+      </span>
+      <span className="wnw off" aria-label={`Off call ${off} minutes, ${b} on break`}>
+        OFF {off}m (b{b}m)
+      </span>
+      <span className="wnw sep" aria-hidden="true">
+        ·
+      </span>
+      {past ? (
+        <span className="wnw ot" aria-label={`Overtime ${ot} minutes`}>
+          +{ot}m OT
+        </span>
+      ) : (
+        <>
+          <span className="wnw left" aria-label={`Time left ${leftStr}`}>
+            LEFT {leftStr}
+          </span>
+          <span className="wnw sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="wnw logoff" aria-label={`Log off at ${compensatedLogOff}`}>
+            LOG OFF {compensatedLogOff}
+          </span>
+        </>
+      )}
+    </span>
+  );
+};
+
 const SessionControlsSticky = React.memo(({
   isActive,
   // v4.176.0: header show/hide toggles (src/utils/headerToggles.js)
@@ -304,7 +359,7 @@ const SessionControlsSticky = React.memo(({
   vaultStatus = 'idle',
 
   // Break
-  minutesSinceLastBreak,
+  breakCycle: cycle = null,
   shouldBreakNudge,
   stopBreak,
   onStartBreak,
@@ -338,6 +393,9 @@ const SessionControlsSticky = React.memo(({
   monthlyMinutes = 0,
   workDays = 0, // v4.101.0: workday basis (e.g. 28 for 6.5/Wk) for the deficit math
   breakMinutes = 0,
+  // v4.248.0: worked / not-worked compact line — single anchor = compensated log-off
+  compensatedLogOff = '18:00',
+  minsToLogOff = 0,
   ratePerMinute = 0.13,
   goalMinutes = 0, // v4.96.0: dial goal for the chip's deficit pair + catch-up target
   goalSetAt = null, goalBaseMinutes = 0, // ANCHORED-GOAL: when it was banked + base
@@ -499,7 +557,9 @@ const SessionControlsSticky = React.memo(({
             </ElementHintTarget>
           ) : null}
 
-          {/* Today timers: on-call vs off-call at a glance (v4.86.5) */}
+          {/* Today timers: on-call vs off-call at a glance (v4.86.5) —
+              on/off-call totals now live in WorkedNotWorkedLine below so they
+              are not duplicated between the sticky row and the gap row. */}
           <ElementHintTarget
             elementId="header-oncall-timers"
             heading="On / off-call today"
@@ -518,35 +578,43 @@ const SessionControlsSticky = React.memo(({
               >
                 AR${Math.round(dailyIncomeArs).toLocaleString('en-US')}
               </span>
-              <span id="header-oncall-mins" style={{ color: '#34d399' }}>📞{Math.round(onCallMins)}m</span>
-              <button
-                id="header-offcall-mins"
-                type="button"
-                className={`header-offcall-mins-btn${isOnAvail ? ' is-avail' : ''}`}
-                onClick={onToggleAvail || undefined}
-                style={{
-                  background: isOnAvail ? 'rgba(16,185,129,0.22)' : 'transparent',
-                  border: isOnAvail ? '1px solid #10b981' : '1px solid transparent',
-                  borderRadius: '4px',
-                  padding: '0 2px',
-                  margin: 0,
-                  color: isOnAvail ? '#34d399' : '#fbbf24',
-                  cursor: onToggleAvail ? 'pointer' : 'default',
-                  fontWeight: 800,
-                  fontSize: 'inherit',
-                  fontFamily: 'inherit',
-                  lineHeight: 'inherit',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                }}
-                title={isOnAvail
-                  ? `🟢 ON AVAIL (${Math.round(offCallMins)}m off-call) — idle chime silenced. Click to turn off.`
-                  : `📡 Off-call (${Math.round(offCallMins)}m) — click to set ON AVAIL and silence idle chimes.`}
-              >
-                {isOnAvail ? '🟢' : '📡'}{Math.round(offCallMins)}m
-              </button>
             </span>
           </ElementHintTarget>
+          <WorkedNotWorkedLine
+            onCallMins={onCallMins}
+            offCallMins={offCallMins}
+            breakMinutes={breakMinutes}
+            compensatedLogOff={compensatedLogOff}
+            minsToLogOff={minsToLogOff}
+          />
+
+          {/* v4.248.0: off-call Avail toggle kept reachable (totals now in the line above). */}
+          {!isActive && (
+            <button
+              id="header-offcall-mins"
+              type="button"
+              className={`header-offcall-mins-btn${isOnAvail ? ' is-avail' : ''}`}
+              onClick={onToggleAvail || undefined}
+              aria-label={isOnAvail ? 'Turn off Avail mode' : 'Set Avail mode'}
+              style={{
+                background: isOnAvail ? 'rgba(16,185,129,0.22)' : 'transparent',
+                border: isOnAvail ? '1px solid #10b981' : '1px solid transparent',
+                borderRadius: '4px',
+                padding: '0 3px',
+                margin: 0,
+                color: isOnAvail ? '#34d399' : '#fbbf24',
+                cursor: onToggleAvail ? 'pointer' : 'default',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                lineHeight: 1.2,
+              }}
+              title={isOnAvail
+                ? `🟢 ON AVAIL (${Math.round(offCallMins)}m off-call) — idle chime silenced. Click to turn off.`
+                : `📡 Off-call (${Math.round(offCallMins)}m) — click to set ON AVAIL and silence idle chimes.`}
+            >
+              {isOnAvail ? '🟢' : '📡'}
+            </button>
+          )}
 
           {/* Break lives off-call only — unmounted (not dimmed) in-call to
               free a left-cluster slot at 900px. */}
@@ -554,7 +622,7 @@ const SessionControlsSticky = React.memo(({
           <ElementHintTarget
             elementId="header-break-btn"
             heading="Break"
-            body="Coffee icon only during calls. Off-call, expands to BREAK after 90m without a break."
+            body="Off-call, expands to BREAK after 50m without a break (rule: 5–10 min break per 50 min worked)."
             color="#fb923c"
           >
             <button
@@ -564,7 +632,7 @@ const SessionControlsSticky = React.memo(({
               style={{
                 color: '#fff',
               }}
-              title={shouldBreakNudge ? '90+ min on call — take a break when you can' : 'BREAK'}
+              title={shouldBreakNudge ? '50+ min worked — take a 5–10 min break' : 'BREAK'}
             >
               {showBreakLabel ? (
                 <span className="header-break-nudge">
@@ -698,23 +766,30 @@ const SessionControlsSticky = React.memo(({
             <div className="call-micro-bar-row">
             {callModeExpanded ? (
             <div className="call-micro-bar-center">
-              <span
-                className="call-micro-bar-slot call-micro-bar-hold"
-                title="Non-doctor hold time (resets on English speech)"
-                style={{ visibility: !showConnecting && silenceCount > 30 ? 'visible' : 'hidden' }}
-              >
-                {formatTime(Math.max(0, Math.floor((Date.now() - lastEnglishActivityTime) / 1000)))}
-              </span>
-
-              <MicroBarTimer showConnecting={showConnecting} connectionMessage={connectionMessage} sessionSeconds={sessionSeconds} />
-
-              {!showConnecting && (
-                <span className="call-micro-bar-slot call-micro-bar-earnings">
-                  <SlotMicroValue text={`AR$${sessionArsLive}`} />
+              {!showConnecting && silenceCount > 30 && (
+                <span
+                  className="call-micro-bar-slot call-micro-bar-hold"
+                  title="Non-doctor hold time (resets on English speech)"
+                >
+                  {formatTime(Math.max(0, Math.floor((Date.now() - lastEnglishActivityTime) / 1000)))}
                 </span>
               )}
 
-              {showConnecting && (
+              <MicroBarTimer showConnecting={showConnecting} connectionMessage={connectionMessage} sessionSeconds={sessionSeconds} />
+
+              {!showConnecting ? (
+                <>
+                  <span className="call-micro-bar-slot call-micro-bar-earnings">
+                    <SlotMicroValue text={`AR$${sessionArsLive}`} />
+                  </span>
+                  <span
+                    className={`call-micro-bar-slot call-micro-bar-cycle break-tone--${cycle?.tone || 'ok'}`}
+                    title={`${cycle?.detail || 'Break cycle'} — 5–10 min break for every ${WORK_BLOCK_MINS} min worked`}
+                  >
+                    {cycle?.label || `⚡0/${WORK_BLOCK_MINS}m`}
+                  </span>
+                </>
+              ) : (
                 <span
                   className="call-micro-bar-slot call-micro-bar-disconnected"
                   title="No audio packets received — slacking off time"
@@ -732,20 +807,8 @@ const SessionControlsSticky = React.memo(({
                   {slackText}
                 </span>
               )}
-
-              {!showConnecting && (
-                <span
-                  className="call-micro-bar-slot call-micro-bar-nudge"
-                  title="Working 90+ minutes without a break"
-                  style={{ visibility: minutesSinceLastBreak > 90 ? 'visible' : 'hidden' }}
-                >
-                  🍕 {Math.floor(minutesSinceLastBreak)}m
-                </span>
-              )}
-              <span className="call-micro-bar-slot call-micro-bar-reserved">
-                {/* v4.97.0: reserved slot carries the mic-verify chip in call */}
-                <MicVerifyChip title="Client mic + last MIC VERIFY verdict — run TEST from the idle pane before going avail" />
-              </span>
+              {/* v4.97.0: the mic-verify chip rides the same flex row (no empty reserved slot) */}
+              <MicVerifyChip title="Client mic + last MIC VERIFY verdict — run TEST from the idle pane before going avail" />
             </div>
             ) : (
             <div className="call-micro-bar-center call-micro-bar-center--compact" title={`ON CALL live — ${formatTime(sessionSeconds)}`}>
@@ -1080,6 +1143,9 @@ export const DashboardHeader = ({
   // the FULL scoreboard + progress stack rendered above it — and at <=900px the
   // header is capped at 88px with overflow:hidden, so that content was
   // unreachable rather than scrollable. All three workspace views hide the body.
+  // v4.248.0: one 50m work / 5–10m break cycle drives every HUD readout.
+  const breakCycleState = breakCycle({ minutesSinceLastBreak, isBreakActive, breakSeconds });
+
   const headerMinimal = !isActive && (
     offCallWorkspace === 'soundboard'
     || offCallWorkspace === 'goals'
@@ -1381,9 +1447,9 @@ export const DashboardHeader = ({
     return () => window.removeEventListener('cat_guide_prepare_view', onPrepare);
   }, []);
 
-  // Break button: icon-only until 90m on call without a break (matches mic-bar nudge).
+  // Break nudges (v4.248.0): amber at 50m worked, red at 60m (matches the HUD cycle).
   const breakNudgeStage = isActive && !isBreakActive
-    ? (minutesSinceLastBreak >= 110 ? 2 : minutesSinceLastBreak >= 90 ? 1 : 0)
+    ? (breakCycleState.phase === 'overdue' ? 2 : breakCycleState.phase === 'due' ? 1 : 0)
     : 0;
   const shouldBreakNudge = breakNudgeStage > 0;
   const lastBreakNudgeStageRef = useRef(0);
@@ -1694,7 +1760,7 @@ export const DashboardHeader = ({
       icon: '⚡',
       heading: 'STAMINA RATIO',
       color: '#c084fc',
-      body: 'On-call minutes divided by break (and downtime). Target is ~5.3x: it means you’re earning while keeping downtime under control.'
+      body: 'On-call minutes divided by break time. Rule: 50m work per 5–10m break = 5–10x; higher means less break.'
     },
     7: {
       icon: '🗓️',
@@ -1837,10 +1903,21 @@ ${base.body}` } : base;
     return compensatedTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   };
 
+  // v4.248.0: minutes remaining until compensated log-off (<=0 = overtime)
+  const compensatedEndMs = (() => {
+    if (!stats.dayStartTime) return null;
+    const start = new Date(stats.dayStartTime);
+    const nineAM = new Date(stats.dayStartTime);
+    nineAM.setHours(9, 0, 0, 0);
+    const lateStartMs = Math.max(0, start.getTime() - nineAM.getTime());
+    const totalBreakMs = (stats.dailyBreakMinutes || 0) * 60000;
+    const safeDateString = stats.lastDate || new Date().toDateString();
+    const end = new Date(safeDateString + ' 18:00:00');
+    return end.getTime() + lateStartMs + totalBreakMs;
+  })();
+  const minsToLogOff = compensatedEndMs ? Math.round((compensatedEndMs - Date.now()) / 60000) : 0;
+
   const shiftElapsedMins = stats.dayStartTime ? Math.max(0, (Date.now() - stats.dayStartTime) / 60000) : 0;
-  const breakLimit = 90;
-  const breakUsed = stats.dailyBreakMinutes || 0;
-  const breakLeft = Math.max(0, breakLimit - breakUsed);
   const cashToTodayGoal = Math.max(0, dailyTargetArs - liveDailyArs);
 
   const staminaRatioVal = totalDailyMins / Math.max(0.1, liveBreakMins);
@@ -1850,7 +1927,7 @@ ${base.body}` } : base;
     todayGoal: '100% target',
     arsToday: dailyTargetArs > 0 ? `${((todayArsLive / dailyTargetArs) * 100).toFixed(0)}% of tgt` : '—',
     arsLeft: dailyTargetArs > 0 ? `${((cashToTodayGoal / dailyTargetArs) * 100).toFixed(0)}% left` : '—',
-    stamina: `${((staminaRatioVal / 5.3) * 100).toFixed(0)}% of 5.3x`,
+    stamina: `${((staminaRatioVal / 5) * 100).toFixed(0)}% of 5x`,
     arsMonth: monthlyTargetArs > 0 ? `${((monthlyArs / monthlyTargetArs) * 100).toFixed(0)}% of tgt` : '—',
     arsLeftMonth: monthlyTargetArs > 0 ? `${((Math.max(0, monthlyTargetArs - monthlyArs) / monthlyTargetArs) * 100).toFixed(0)}% left` : '—',
     offCall: (totalDailyMins + totalOffCallMins) > 0 ? `${((totalOffCallMins / (totalDailyMins + totalOffCallMins)) * 100).toFixed(0)}% off-call` : '—',
@@ -1873,7 +1950,7 @@ ${base.body}` } : base;
       3: `${r(dailyGoal)}m/day = ${r((Number(stats.goalMinutes) || 0) - (Number(stats.monthlyMinutes) || 0))}m left ÷ ${r(dailyGoalCatchUp.remainingWorkdays)} workdays`,
       4: `${r(totalDailyMins)}m × ${ars(perMinArs)}/min = ${ars(todayArsLive)}`,
       5: `${ars(dailyTargetArs)} target − ${ars(todayArsLive)} = ${ars(cashToTodayGoal)}`,
-      6: `${r(totalDailyMins)}m on-call ÷ ${r(liveBreakMins)}m break = ${staminaRatioVal.toFixed(1)}x (target 5.3x)`,
+      6: `${r(totalDailyMins)}m on-call ÷ ${r(liveBreakMins)}m break = ${staminaRatioVal.toFixed(1)}x (5–10x = 50m per 5–10m break)`,
       7: `${r(stats.monthlyMinutes)} of ${r(stats.goalMinutes)}m · ${ars(monthlyArs)} of ${ars(monthlyTargetArs)}`,
       8: `${r(monthLeftMins)}m left = ${ars(Math.max(0, monthlyTargetArs - monthlyArs))} · ${r(needPerDay)}m/day × ${remainingWorkDays} workdays`,
       9: `${r(totalOffCallMins)}m off-call (avail + break, capped at clock since 09:00)`,
@@ -2347,13 +2424,16 @@ ${base.body}` } : base;
         <div id="connection-controls-horizontal" className={`${isActive ? 'active-working-state' : ''}`} style={{ display: 'flex', flexDirection: 'row', gap: '0.35rem', alignItems: 'center' }}>
           <StateIndicators 
             state={isActive ? 'call' : isBreakActive ? 'break' : 'avail'} 
-            breakMinutes={stats.dailyBreakMinutes || 0} 
+            cycle={breakCycleState}
             isZombie={isZombieCall} 
             silenceCount={silenceCount}
           />
-          <div style={{ fontSize: '0.6rem', fontWeight: 900, color: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.05)', padding: '2px 4px', borderRadius: '3px' }}>
-            ⏳{Math.floor(minutesSinceLastBreak)}m
-          </div>
+          <span
+            className={`break-cycle-pill break-tone--${breakCycleState.tone}`}
+            title={`${breakCycleState.detail} — 5–10 min break for every ${WORK_BLOCK_MINS} min worked`}
+          >
+            {breakCycleState.label}
+          </span>
           <div id="header-edit-tools-mini" style={{ display: 'flex', gap: '2px' }}>
             <button className="edit-btn-tiny" onClick={() => setTimeEditMode('call')} title="Edit call time">📞</button>
             <button className="edit-btn-tiny" onClick={() => setTimeEditMode('break')} title="Edit break time">☕</button>
@@ -2414,7 +2494,7 @@ ${base.body}` } : base;
         
         {/* Rate Pills */}
         <div id="right-pills-vertical" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '0.2rem', alignItems: 'center' }}>
-          {callsToday > 0 ? (
+          {callsToday > 0 && (
             <CopyPill
               id="pill-call-rate"
               title="CALL METRICS"
@@ -2425,12 +2505,8 @@ ${base.body}` } : base;
             >
               <span style={{ fontSize: '0.55rem', color: '#93c5fd', fontWeight: 700 }}>📞{callsToday}×{avgCallMins}m</span>
             </CopyPill>
-          ) : (
-            <div id="pill-no-calls" className="metric-pill compact-pill" style={{ opacity: 0.2, padding: '0.05rem 0.15rem', cursor: 'default' }}>
-              <span style={{ fontSize: '0.55rem' }}>📞 –</span>
-            </div>
           )}
-          {effectiveRateArsHr ? (
+          {effectiveRateArsHr && (
             <div id="pill-eff-rate" className="metric-pill compact-pill" 
               onClick={() => setRateView(prev => prev === 'effective' ? 'active' : 'effective')}
               title={rateView === 'effective' ? "EFFECTIVE RATE: Hourly wage including dead time. Click to see ACTIVE RATE." : "ACTIVE RATE: Hourly wage during actual calls (Max Rate). Click to see EFFECTIVE RATE."} 
@@ -2438,10 +2514,6 @@ ${base.body}` } : base;
               <span style={{ fontSize: '0.55rem', color: rateView === 'effective' ? '#c4b5fd' : '#10b981', fontWeight: 700 }}>
                 {rateView === 'effective' ? '⚡' : '🔥'}${Math.round(rateOf(rateView) / 1000)}k/h
               </span>
-            </div>
-          ) : (
-            <div id="pill-no-rate" className="metric-pill compact-pill" style={{ opacity: 0.2, padding: '0.05rem 0.15rem', cursor: 'default' }}>
-              <span style={{ fontSize: '0.55rem' }}>? -</span>
             </div>
           )}
         </div>
@@ -2482,138 +2554,7 @@ ${base.body}` } : base;
   // ~113px - still inside the existing cap. No new cap, no CSS budget change.
   const renderOffCallCollapsedBody = () => (
     <div className="dashboard-header-fill scoreboard-workspace scoreboard-workspace--header">
-      <div className="condensed-header-toolbar">
-      <div id="controls-left-col" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
-        <div id="connection-controls-horizontal" className={`${isActive ? 'active-working-state' : ''}`} style={{ display: 'flex', flexDirection: 'row', gap: '0.35rem', alignItems: 'center' }}>
-          <StateIndicators 
-            state={isActive ? 'call' : isBreakActive ? 'break' : 'avail'} 
-            breakMinutes={stats.dailyBreakMinutes || 0} 
-            isZombie={isZombieCall} 
-            silenceCount={silenceCount}
-          />
-          <div style={{ fontSize: '0.6rem', fontWeight: 900, color: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.05)', padding: '2px 4px', borderRadius: '3px' }}>
-            ⏳{Math.floor(minutesSinceLastBreak)}m
-          </div>
-          <div id="header-edit-tools-mini" style={{ display: 'flex', gap: '2px' }}>
-            <button className="edit-btn-tiny" onClick={() => setTimeEditMode('call')} title="Edit call time">📞</button>
-            <button className="edit-btn-tiny" onClick={() => setTimeEditMode('break')} title="Edit break time">☕</button>
-          </div>
-        </div>
-        <div id="left-pills-row" style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-           <CopyPill
-             id="pill-shift"
-             title="SHIFT"
-             copyText={formatHoursMins(shiftElapsedMins)}
-             copied={copiedPill}
-             onCopy={copyPill}
-             style={{ padding: '0.1rem 0.3rem' }}
-           >
-             <span style={{ fontSize: '0.55rem' }}>🏃{formatHoursMins(shiftElapsedMins)}</span>
-           </CopyPill>
-           <CopyPill
-             id="pill-logoff"
-             title="LOG OFF"
-             copyText={getCompensatedLogOff()}
-             copied={copiedPill}
-             onCopy={copyPill}
-             style={{
-               position: 'relative',
-               overflow: 'hidden',
-               background: 'rgba(245,158,11,0.08)',
-               border: '1px solid rgba(245,158,11,0.2)',
-               padding: '0.1rem 0.3rem',
-               boxShadow: shouldLogoffShine ? '0 0 14px rgba(245,158,11,0.45)' : undefined,
-               animation: shouldLogoffShine ? 'shineSweep 3s linear infinite' : undefined,
-               backgroundImage: shouldLogoffShine ? 'linear-gradient(90deg, rgba(245,158,11,0.10), rgba(245,158,11,0.22), rgba(245,158,11,0.10))' : undefined,
-               backgroundSize: shouldLogoffShine ? '200% 100%' : undefined,
-               backgroundPosition: '0% 0%',
-             }}
-           >
-             <div
-               aria-hidden="true"
-               style={{
-                 position: 'absolute',
-                 left: 0,
-                 top: 0,
-                 bottom: 0,
-                 width: `${Math.round(logoffGlowProgress * 100)}%`,
-                 background: 'rgba(245,158,11,0.22)',
-                 transition: 'width 0.8s ease',
-                 pointerEvents: 'none',
-               }}
-             />
-             <span style={{ position: 'relative', zIndex: 1, color: '#fcd34d', fontSize: '0.55rem' }}>
-               🚪{getCompensatedLogOff()}
-             </span>
-           </CopyPill>
-        </div>
-      </div>
-
-      <div id="controls-right-col" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '0.25rem', alignItems: 'center', justifyContent: 'flex-end', ...helpStyle }}>
-        <HelpLabel text="Tools & Rates" />
-        
-        {/* Rate Pills */}
-        <div id="right-pills-vertical" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '0.2rem', alignItems: 'center' }}>
-          {callsToday > 0 ? (
-            <CopyPill
-              id="pill-call-rate"
-              title="CALL METRICS"
-              copyText={`${callsToday} calls today, average ${avgCallMins} min per call`}
-              copied={copiedPill}
-              onCopy={copyPill}
-              style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', padding: '0.05rem 0.15rem' }}
-            >
-              <span style={{ fontSize: '0.55rem', color: '#93c5fd', fontWeight: 700 }}>📞{callsToday}×{avgCallMins}m</span>
-            </CopyPill>
-          ) : (
-            <div id="pill-no-calls" className="metric-pill compact-pill" style={{ opacity: 0.2, padding: '0.05rem 0.15rem', cursor: 'default' }}>
-              <span style={{ fontSize: '0.55rem' }}>📞 –</span>
-            </div>
-          )}
-          {effectiveRateArsHr ? (
-            <div id="pill-eff-rate" className="metric-pill compact-pill" 
-              onClick={() => setRateView(prev => prev === 'effective' ? 'active' : 'effective')}
-              title={rateView === 'effective' ? "EFFECTIVE RATE: Hourly wage including dead time. Click to see ACTIVE RATE." : "ACTIVE RATE: Hourly wage during actual calls (Max Rate). Click to see EFFECTIVE RATE."} 
-              style={{ background: rateView === 'effective' ? 'rgba(139,92,246,0.08)' : 'rgba(16,185,129,0.08)', border: rateOf(rateView) ? `1px solid ${rateView === 'effective' ? 'rgba(139,92,246,0.2)' : 'rgba(16,185,129,0.2)'}` : 'none', padding: '0.05rem 0.15rem', cursor: 'pointer' }}>
-              <span style={{ fontSize: '0.55rem', color: rateView === 'effective' ? '#c4b5fd' : '#10b981', fontWeight: 700 }}>
-                {rateView === 'effective' ? '⚡' : '🔥'}${Math.round(rateOf(rateView) / 1000)}k/h
-              </span>
-            </div>
-          ) : (
-            <div id="pill-no-rate" className="metric-pill compact-pill" style={{ opacity: 0.2, padding: '0.05rem 0.15rem', cursor: 'default' }}>
-              <span style={{ fontSize: '0.55rem' }}>? -</span>
-            </div>
-          )}
-        </div>
-
-        {/* Utility Tool Buttons - Consolidated Row */}
-        <div id="right-tool-vertical" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '2px', marginTop: 'auto', justifyContent: 'center', alignItems: 'center' }}>
-            {Object.entries(PRESET_LABELS).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className="btn-icon tiny-btn btn-text"
-                onClick={() => applyScoreboardPreset(id)}
-                style={{
-                  fontSize: '0.45rem', fontWeight: 800,
-                  opacity: scoreboardPreset === id ? 1 : 0.4,
-                  background: scoreboardPreset === id ? 'rgba(239,68,68,0.2)' : 'transparent',
-                }}
-                title={`Scoreboard: ${label}`}
-              >
-                {id === 'minimal' ? 'Min' : id === 'standard' ? 'Std' : 'Full'}
-              </button>
-            ))}
-            <button id="header-notes-secondary-btn" className="btn-icon tiny-btn" onClick={toggleQuickNotes} style={{ opacity: isNotesOpen ? 1 : 0.3 }} title="Notes"><NotesIcon size={14} /></button>
-            <button id="header-tools-btn" className="btn-icon tiny-btn" onClick={toggleToolbar} style={{ opacity: isToolbarVisible ? 1 : 0.3, background: isToolbarVisible ? 'rgba(239,68,68,0.15)' : 'transparent' }} title="Show tools (notes + background)"><ToolsIcon size={14} /></button>
-            <button id="header-help-btn" className="btn-icon tiny-btn" onClick={() => setIsScoreboardHelpVisible(!isScoreboardHelpVisible)} style={{ opacity: isScoreboardHelpVisible ? 1 : 0.3, background: isScoreboardHelpVisible ? 'rgba(239,68,68,0.15)' : 'transparent' }} title="Scoreboard help labels"><HelpIcon size={14} /></button>
-            <button id="header-edit-btn" className="btn-icon tiny-btn" onClick={() => { if(isCollapsed) setIsCollapsed(false); setIsEditingScoreboard(!isEditingScoreboard); }} style={{ opacity: isEditingScoreboard ? 1 : 0.3 }} title="Edit Grid"><EditIcon size={14} /></button>
-            <button id="header-hud-collapse-btn" className="btn-icon tiny-btn" onClick={() => setIsCollapsed(!isCollapsed)} title={isCollapsed ? "Expand HUD" : "Collapse HUD"}>{isCollapsed ? <ChevronUpIcon size={14} /> : <ChevronDownIcon size={14} />}</button>
-            <button id="header-calldetect-btn" className="btn-icon tiny-btn" onClick={() => setIsCallDetectionEnabled(!isCallDetectionEnabled)} style={{ opacity: isCallDetectionEnabled ? 1 : 0.3, background: isCallDetectionEnabled ? 'rgba(16,185,129,0.1)' : 'transparent' }} title="Call Detection">{isCallDetectionEnabled ? <SignalIcon size={14} /> : <SignalOffIcon size={14} />}</button>
-            <button id="header-focus-btn" className="btn-icon tiny-btn" onClick={() => setCallFocusMode(!callFocusMode)} style={{ opacity: callFocusMode ? 1 : 0.3, background: callFocusMode ? 'rgba(16,185,129,0.1)' : 'transparent' }} title="Call Focus: auto-hide sidebars during calls">{callFocusMode ? <FocusIcon size={14} /> : <FocusOffIcon size={14} />}</button>
-        </div>
-      </div>
-      </div>
+      {renderCondensedToolbar()}
     </div>
   );
 
@@ -2741,14 +2682,14 @@ ${base.body}` } : base;
       <div
         id="metric-m6"
         className={`metric-cell ${isEditingScoreboard ? 'grid-edit-mode' : ''}`}
-        title="STAMINA RATIO: Your on-call minutes divided by break minutes. Target is 5.3x (8h on / 90m off)."
+        title="STAMINA RATIO: on-call minutes ÷ break minutes. Rule: 50m work per 5–10m break = 5–10x."
         style={{ position: 'relative', background: 'rgba(168,85,247,0.04)' }}
         onMouseEnter={(e) => showMetricTooltip(e, 6)}
         onMouseLeave={hideMetricTooltip}
       >
         <MetricVisibilityToggle metricKey="m6" />
         <HelpLabel text="6. STAMINA RATIO" />
-        <div className="metric-cell-val" style={{ color: (totalDailyMins / Math.max(0.1, liveBreakMins)) >= 5.3 ? '#c084fc' : '#9ca3af' }}>
+        <div className="metric-cell-val" style={{ color: (totalDailyMins / Math.max(0.1, liveBreakMins)) >= 5 ? '#c084fc' : '#9ca3af' }}>
           {(totalDailyMins / Math.max(0.1, liveBreakMins)).toFixed(1)}x
         </div>
         <MetricPct>{metricPcts.stamina}</MetricPct>
@@ -2918,9 +2859,8 @@ ${base.body}` } : base;
           Card also opens via Metrics toggle, but never alongside the expanded income HUD (showExpandedIncome). */}
       {(!isActive || callModeExpanded) && (isCollapsed || (offCallMetricsExpanded && !showExpandedIncome)) && (
         <div className="condensed-header-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.15rem 0.35rem 0', flexWrap: 'wrap' }}>
-            {/* v4.96.3: goal pill is off-call chrome — never spend call-mode vertical space on it */}
-            {!offCallScoreboardView && !isActive && (
+          {/* v4.96.3: goal pill is off-call chrome — never spend call-mode vertical space on it */}
+          {!offCallScoreboardView && !isActive && (
             <button
               type="button"
               className="goal-weekly-pill"
@@ -2935,13 +2875,13 @@ ${base.body}` } : base;
                 fontSize: '0.65rem',
                 fontWeight: 800,
                 padding: '0.2rem 0.5rem',
+                margin: '0.15rem 0.35rem 0',
               }}
             >
               <TargetIcon size={12} />
               <span>{weeklyGoalHours}h/wk goal</span>
             </button>
-            )}
-          </div>
+          )}
           
           {/* Full-width scoreboard (numbers / game flip) */}
           <div id="header-scoreboard-center" data-guide="scoreboard" className="condensed-scoreboard-panel">
@@ -2957,7 +2897,7 @@ ${base.body}` } : base;
                     totalOffCallMins={totalOffCallMins}
                     shiftElapsedMins={shiftElapsedMins}
                     pacePrediction={pacePrediction} qualityScore={qualityScore} cutoffWarning={cutoffWarning}
-                    breakLeft={breakLeft} breakLimit={breakLimit}
+                    breakCycle={breakCycleState}
                     nextGoalLabel={nextGoalLabel} nextMilestone={nextMilestone}
                     daysInMonth={daysInMonth} currentDay={currentDay} remainingDays={remainingDays}
                     isActive={isActive} isBreakActive={isBreakActive}
@@ -3123,19 +3063,6 @@ ${base.body}` } : base;
               <span style={{ fontSize: '0.5rem', opacity: 0.5 }}>incl. avail time</span>
             </div>
 
-            {/* BREAK BUDGET */}
-            {(isEditingScoreboard || visibleCards.break) && (
-            <div className="income-card" style={{ flex: '1 1 0', minWidth: 0, position: 'relative', background: breakLeft < 15 ? 'rgba(239,68,68,0.06)' : 'rgba(251,146,60,0.06)' }}
-              title={`BREAK BUDGET: You have ${Math.round(breakLeft)} minutes left of your ${breakLimit}-minute daily coffee break allowance.`}>
-              <CardVisibilityToggle cardKey="break" />
-              <span className="income-label">☕ BREAK LEFT</span>
-              <span style={{ fontSize: '1rem', fontWeight: 800, color: breakLeft < 15 ? '#ef4444' : breakLeft < 30 ? '#f59e0b' : '#6ee7b7' }}>
-                {Math.round(breakLeft)}m
-              </span>
-              <span style={{ fontSize: '0.5rem', opacity: 0.5 }}>of {breakLimit}m budget</span>
-            </div>
-            )}
-
           </div>
 
           {/* LOWER ROW: Interaction & Live Metrics (no duplicate STOP/HOLD — sticky bar owns those) */}
@@ -3144,7 +3071,7 @@ ${base.body}` } : base;
             {/* Main Controls Group */}
             <div className="header-utility-inline" style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
               {!isActive && (
-                <StateIndicators state={isBreakActive ? 'break' : 'avail'} breakMinutes={stats.dailyBreakMinutes || 0} />
+                <StateIndicators state={isBreakActive ? 'break' : 'avail'} cycle={breakCycleState} />
               )}
               {isBreakActive ? (
                 <button id="stop-break-btn" className="btn" onClick={stopBreak} style={{ background: '#fb923c', color: 'white' }}>STOP BREAK</button>
@@ -3787,7 +3714,7 @@ ${isInDeficit ? `⚠️ DEFICIT: Behind pace by ${Math.round(monthlyDeficitMins)
         pendingDoubleTapTitle="Tap again to pick tab"
         onArmDoubleTap={() => audioEngine.playWarningPing?.()}
 
-        minutesSinceLastBreak={minutesSinceLastBreak}
+        breakCycle={breakCycleState}
         shouldBreakNudge={shouldBreakNudge}
         stopBreak={stopBreak}
         onStartBreak={handleStartBreak}

@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.248.0',
+    id: 'break-cycle-50-10-hud-tidy',
+    highlightElementIds: [],
+    es: {
+      title: 'Ciclo de descanso 50/5–10 en el HUD (v4.248.0)',
+      intro: 'Se retiró el presupuesto de 90 min de café: ahora el HUD muestra un solo ciclo (50 min de trabajo → 5–10 min de descanso) en verde/ámbar/rojo. Chips y barra de llamada más limpios.',
+      sections: [{ heading: 'Cambios', bullets: ['Píldora única de ciclo en el micro-bar de llamada y en el scoreboard; la grilla de 9 tazas y la fila de stamina duplicada se retiraron.', 'Chips verdes, ámbar a los 50m (tomá descanso), rojos a los 60m; en descanso: menos de 5m ámbar, 5–10m verde, más de 10m rojo.', 'Chip de objetivos sin el par ☕; el presupuesto de 90m/día salió de la tarjeta de ingresos.', 'Píldoras vacías de llamadas/tarifa ya no se dibujan; el botón Avail off-call sigue disponible.', 'Avisos y sonidos de descanso ahora usan el mismo ciclo 50/5–10.'] }],
+    },
+    en: {
+      title: '50/5–10 break cycle in the HUD (v4.248.0)',
+      intro: 'The 90m coffee budget is retired: the HUD now shows one cycle (50 min work → 5–10 min break) in green/amber/red. Chips and call bar are cleaner.',
+      sections: [{ heading: 'Changes', bullets: ['One cycle pill in the call micro-bar and scoreboard; the 9-cup grid and duplicate stamina row are gone.', 'Green chips, amber at 50m (take a break), red at 60m; on break: under 5m amber, 5–10m green, over 10m red.', 'Targets chip dropped the ☕ pair; the 90m/day budget left the income card.', 'Empty call/rate pills no longer render; the off-call Avail button stays reachable.', 'Break chimes and nudges now use the same 50/5–10 cycle.'] }],
+    },
+  },
+  {
     version: '4.247.0',
     id: 'scoreboard-one-truth-options',
     highlightElementIds: [],

@@ -59,10 +59,10 @@ const tgtStyle = { fontSize: '0.6rem', fontWeight: 700, opacity: 0.55 };
 const lblStyle = { fontSize: '0.6rem', opacity: 0.7 };
 
 /**
- * v4.88.3: readable status-bar strip — three current/target pairs:
- *   💵 $earned/$target · ⏱ on-call done/target · ☕ break taken/max-by-18h
- * Break target = what you can take in TOTAL today and still hit the
- * $1200-pace minutes by 18:00 (overtime to 23:00 is the fallback, shown on hover).
+ * v4.88.3: readable status-bar strip — two current/target pairs:
+ *   💵 $earned/$target · ⏱ on-call done/target
+ * v4.248.0: the ☕ break pair was dropped — breaks follow the 50m work /
+ * 5–10m break cycle shown in the HUD, not a daily minute allowance.
  */
 export const DailyTargetsChip = ({
   dailyMinutes = 0,
@@ -91,7 +91,6 @@ export const DailyTargetsChip = ({
   const earnedUsd = dailyMinutes * ratePerMinute;
   const targetUsd = dailyMin * ratePerMinute;
   const plan = computeEndgamePlan({ doneMins: dailyMinutes, goalDayMin: dailyMin });
-  const breakTarget = breakMinutes + plan.slack18; // total break budget incl. already taken
 
   const minutesBeforeToday = Math.max(0, monthlyMinutes - dailyMinutes);
   const fbRemaining = Math.max(0, FALLBACK_MINUTES - minutesBeforeToday);
@@ -108,15 +107,12 @@ export const DailyTargetsChip = ({
 
   // ── v4.96.2: width-aware degradation ──────────────────────────────────
   // The chip is nowrap/flexShrink:0, so on a narrow window it would overflow
-  // onto the right-header buttons (STT:FAST / EN|ES). Drop low-priority pairs
-  // first: 1 = hide ☕ break, 2 = also hide 💵 dollars. Hover tooltip keeps
-  // every row, so no information is lost.
+  // onto the right-header buttons. With the ☕ pair gone the only fallback is
+  // hiding 💵 dollars (fitLevel 1); hover tooltip keeps every row.
   // A hidden always-full measurer makes fitLevel a pure function of the box
   // width — recomputing it every render can never oscillate (no setState loop).
   const chipRef = useRef(null);
   const measureRef = useRef(null);
-  const usdMeasureRef = useRef(null);
-  const coffeeMeasureRef = useRef(null);
   const [fitLevel, setFitLevel] = useState(0);
   const checkFit = () => {
     const chip = chipRef.current;
@@ -126,13 +122,8 @@ export const DailyTargetsChip = ({
     const box = chip.closest('.session-controls-center') || chip.parentElement;
     const full = measureRef.current;
     if (!box || !box.clientWidth || !full) return;
-    const GAP = 11; // 0.7rem pair gap
-    const wCoffee = (coffeeMeasureRef.current?.offsetWidth ?? 0) + GAP;
-    const wUsd = (usdMeasureRef.current?.offsetWidth ?? 0) + GAP;
     const boxW = box.clientWidth;
-    const fits = full.offsetWidth <= boxW;
-    const fits1 = full.offsetWidth - wCoffee <= boxW;
-    setFitLevel(fits ? 0 : (fits1 ? 1 : 2));
+    setFitLevel(full.offsetWidth <= boxW ? 0 : 1);
   };
   // re-check on every render — the chip re-renders 1Hz with the live counters,
   // so even if RO/resize miss an event, we self-heal within a second.
@@ -176,7 +167,7 @@ export const DailyTargetsChip = ({
     plan.need <= 0
       ? '🏁 daily pace met — rest / bank buffer'
       : `⏱ ${fmtHm(dailyMinutes)} on call · ${fmtHm(plan.need)} to go ≈ ${usd(plan.need)}`,
-    `☕ ${fmtHm(breakMinutes)} taken · ${fmtHm(breakTarget)} fits by 18:00 · each break min = -${usd(1)}`,
+    `☕ ${fmtHm(breakMinutes)} break taken today (rule: 5–10m per 50m work)`,
     `📅 month ${usd(monthlyMinutes)} / ${usd(monthGoalMin)} · left ${fmtHm(leftMin)} ≈ ${usd(leftMin)}`,
     `🛟 floor 5500m/mo · left ${fmtHm(fbRemaining)} ≈ ${fbDaily}m/mo`,
     plan.by18Possible
@@ -212,8 +203,8 @@ export const DailyTargetsChip = ({
   // Pair builders — used twice: visible (conditionally, by fitLevel) and inside
   // the hidden always-full measurer with IDENTICAL styling, so `full.offsetWidth`
   // is exactly the width the chip would have with every pair shown.
-  const mkUsd = (r) => (
-    <span key="usd" ref={r} style={pairStyle} title="Earned today vs today's $ target">
+  const mkUsd = () => (
+    <span key="usd" style={pairStyle} title="Earned today vs today's $ target">
       <span style={lblStyle}>💵</span>
       <span style={valStyle}>${earnedUsd.toFixed(2)}</span>
       <span style={tgtStyle}>/${targetUsd.toFixed(0)}</span>
@@ -224,13 +215,6 @@ export const DailyTargetsChip = ({
       <span style={lblStyle}>⏱</span>
       <span style={valStyle}>{fmtHm(dailyMinutes)}</span>
       <span style={tgtStyle}>/{fmtHm(dailyMin)}{isUnreachable ? ' ⚠️' : ''}</span>
-    </span>
-  );
-  const mkCoffee = (r) => (
-    <span key="coffee" ref={r} style={pairStyle} title={`Break taken vs total break you can take and still hit the target by 18:00 (more break → overtime toward 23:00)`}>
-      <span style={lblStyle}>☕</span>
-      <span style={valStyle}>{fmtHm(breakMinutes)}</span>
-      <span style={tgtStyle}>/{fmtHm(breakTarget)}</span>
     </span>
   );
   const mkDeficit = () => deficitText && (
@@ -270,9 +254,8 @@ export const DailyTargetsChip = ({
         cursor: onOpenGoalsView ? 'pointer' : 'help',
       }}
     >
-      {fitLevel < 2 && mkUsd()}
+      {fitLevel < 1 && mkUsd()}
       {mkTime()}
-      {fitLevel < 1 && mkCoffee()}
       {mkDeficit()}
       {/* hidden full-content measurer for fitLevel (out of flow, never seen) */}
       <span
@@ -280,9 +263,8 @@ export const DailyTargetsChip = ({
         aria-hidden="true"
         style={{ position: 'absolute', left: 0, top: 0, visibility: 'hidden', display: 'inline-flex', gap: '0.7rem', whiteSpace: 'nowrap', pointerEvents: 'none' }}
       >
-        {mkUsd(usdMeasureRef)}
+        {mkUsd()}
         {mkTime()}
-        {mkCoffee(coffeeMeasureRef)}
         {mkDeficit()}
       </span>
       {smartTip && (

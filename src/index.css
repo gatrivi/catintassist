@@ -416,7 +416,7 @@ body {
 /* Belt-and-suspenders: IDs win over every width rule, boxes can never grow.
    CONNECT = HOLD = BREAK exact box — 26x26 icon-only, padding 0, radius 4px
    (23px ≤1100px via vars, icon 14px). All three share header-chrome-btn as
-   base so border/line-height match STOP/ZAP. :not(.has-label) so the 90m
+   base so border/line-height match STOP/ZAP. :not(.has-label) so the 50m
    BREAK label can still expand to width:auto via the .has-label rule below. */
 #header-connect-btn:not(.connect-interpret-btn--detailed),
 #header-hold-btn,
@@ -861,10 +861,9 @@ body {
 }
 
 .call-micro-bar-center--compact {
-  grid-template-columns: auto;
   justify-content: center;
   flex: 0 1 auto;
-  max-width: min(100%, 18ch);
+  max-width: 100%;
 }
 
 .session-controls-sticky-row > .session-controls-center,
@@ -883,16 +882,66 @@ body {
   gap: 0.5rem;
 }
 .call-micro-bar-center {
-  display: grid;
-  grid-template-columns: 5.6ch 7ch 9ch 5ch 6ch;
+  display: flex;
   align-items: center;
-  justify-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
   font-size: 0.8rem;
   font-weight: 800;
   color: #fff;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+}
+.call-micro-bar-center > * { flex-shrink: 0; }
+.call-micro-bar-cycle,
+.break-cycle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+.break-cycle-pill {
+  font-size: 0.6rem;
+  padding: 1px 0.4rem;
+}
+.call-micro-bar-cycle {
+  font-size: 0.62rem;
+  padding: 1px 0.4rem;
+}
+.scoreboard-break-cycle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  padding: 2px 0.55rem;
+}
+.break-tone--ok {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.break-tone--warn {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+.break-tone--bad {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.5);
+  animation: nudgePulse 2s infinite;
 }
 .call-micro-bar-slot {
   min-width: 0;
@@ -927,7 +976,6 @@ body {
   white-space: nowrap;
 }
 .off-call-status-bar {
-  grid-template-columns: 1fr;
   flex: 1;
   min-width: 0;
 }
@@ -5791,31 +5839,6 @@ body:has(.app-container[data-call-mode="true"]) .element-hint-panel {
   0%, 100% { filter: brightness(1) drop-shadow(0 0 2px #10b981); transform: scale(1) rotate(0deg); }
   1%       { filter: brightness(1.7) drop-shadow(0 0 12px #fbbf24); transform: scale(1.3) rotate(10deg); }
   2%       { filter: brightness(1) drop-shadow(0 0 2px #10b981); transform: scale(1) rotate(0deg); }
-}
-
-.resource-drain {
-  display: flex;
-  gap: 2px;
-  filter: drop-shadow(0 0 5px rgba(139, 92, 246, 0.3));
-}
-
-.resource-item {
-  transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-  opacity: 0.8;
-}
-
-.resource-item.spent {
-  filter: grayscale(1) opacity(0.3);
-  transform: scale(0.8) translateY(2px);
-}
-
-@keyframes cooling {
-  from { filter: saturate(1) brightness(1); }
-  to   { filter: saturate(0.5) brightness(1.2); }
-}
-
-[data-state="break"] .emoji-break {
-  animation: cooling 3s infinite alternate;
 }
 
 @keyframes heatPulse {

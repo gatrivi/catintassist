@@ -3,10 +3,10 @@
  *
  * Plays a subtle, non-intrusive harmonic chime for each minute off call.
  * The tune automatically adapts depending on whether the user is:
- * 1. On break:
- *    - break_healthy: warm, calming tea/zen chime (budget healthy >=15m)
- *    - break_low: gentle two-tone chime (budget winding down <15m)
- *    - break_overtime: soft cautionary pulses (break budget exhausted)
+ * 1. On break (50m work / 5–10m break cycle):
+ *    - under 5m: gentle two-tone reminder (break_low)
+ *    - 5–10m: healthy window, silent
+ *    - over 10m: cautionary pulses (break_overtime)
  * 2. On standby waiting between calls:
  *    - ahead: bright, ascending major triad (ahead of month pace by >30m)
  *    - on_pace: clean, balanced perfect fifth (within ±30m of pace)
@@ -15,6 +15,8 @@
  *
  * Work-safe: strictly silent during active calls (!isActive only).
  */
+
+import { BREAK_MIN_MINS, BREAK_MAX_MINS } from './breakState';
 
 export const CHIME_STORAGE_KEY = 'catint_off_call_chime_v1';
 
@@ -67,7 +69,7 @@ export const CHIME_TUNES = {
   },
   break_low: {
     id: 'break_low',
-    label: 'Break winding down (<15m)',
+    label: 'Break under 5m',
     emoji: '⏳',
     notes: [
       { freq: 659.25, duration: 0.18, delay: 0.0, type: 'triangle' }, // E5
@@ -76,7 +78,7 @@ export const CHIME_TUNES = {
   },
   break_overtime: {
     id: 'break_overtime',
-    label: 'Break overtime',
+    label: 'Break over 10m',
     emoji: '⏱️',
     notes: [
       { freq: 440.00, duration: 0.14, delay: 0.0, type: 'triangle' },
@@ -112,7 +114,7 @@ export const CHIME_TUNES = {
 export const resolveOffCallChimeTone = ({
   isBreakActive = false,
   isOnAvail = false,
-  breakLeft = 90,
+  breakSeconds = 0,
   idleSecs = 0,
   deficitMins = 0,
   gap = null,
@@ -143,11 +145,11 @@ export const resolveOffCallChimeTone = ({
     return CHIME_TUNES.call_silence;
   }
 
-  // Case 2: On break
+  // Case 2: On break — 5–10m window is silent
   if (isBreakActive) {
-    if (breakLeft <= 0) return CHIME_TUNES.break_overtime;
-    if (breakLeft < 15) return CHIME_TUNES.break_low;
-    // Healthy coffee break (>= 15m remaining) is peaceful silence
+    const bMins = Math.max(0, Number(breakSeconds) || 0) / 60;
+    if (bMins > BREAK_MAX_MINS) return CHIME_TUNES.break_overtime;
+    if (bMins < BREAK_MIN_MINS) return CHIME_TUNES.break_low;
     return null;
   }
 
