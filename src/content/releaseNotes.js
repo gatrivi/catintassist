@@ -25,6 +25,21 @@ import { APP_VERSION } from '../constants/version';
 /** Newest first. Only the entry matching APP_VERSION is shown on load. */
 export const RELEASE_NOTES_CATALOG = [
   {
+    version: '4.249.0',
+    id: 'assemblyai-missing-segments-faster-words',
+    highlightElementIds: [],
+    es: {
+      title: 'AssemblyAI: menos segmentos perdidos y palabras más rápido (v4.249.0)',
+      intro: 'El gateway ya no descarta finales que llegan solo en utterance, muestra error si el audio se corta, y pide turnos más rápidos a AssemblyAI.',
+      sections: [{ heading: 'Arreglos', bullets: ['Se aceptan Turn finales con texto en utterance (antes se podían perder).', 'Si ffmpeg deja de entregar audio, el gateway reporta error y la app puede reconectar (antes quedaba mudo).', 'format_turns=false + min_end_of_turn_silence_when_confident=160ms para ver palabras antes.', 'Logs [assemblyai] turn/drop para diagnosticar segmentos faltantes.'] }],
+    },
+    en: {
+      title: 'AssemblyAI: fewer missing segments, faster words (v4.249.0)',
+      intro: 'The gateway no longer drops finals that arrive as utterance-only, surfaces audio-decode stalls, and asks AssemblyAI for faster turn commits.',
+      sections: [{ heading: 'Fixes', bullets: ['Accept final Turns that carry text in utterance (were dropped before).', 'If ffmpeg stops yielding audio, gateway reports an error so the app can reconnect (no silent dead air).', 'format_turns=false + min_end_of_turn_silence_when_confident=160ms for earlier words.', '[assemblyai] turn/drop logs to diagnose missing segments.'] }],
+    },
+  },
+  {
     version: '4.248.0',
     id: 'break-cycle-50-10-hud-tidy',
     highlightElementIds: [],

@@ -66,7 +66,12 @@ def test_aai_url():
     assert "sample_rate=16000" in url and "pcm_s16le" in url
     assert "language_codes" in url  # single-lang steering
     assert "language_codes" not in server.build_aai_url(None)  # multi = native code-switch
-    assert "language_detection=true" in url  # v4.240.0: required for language_code in Turn
+    assert "language_detection=true" in server.build_aai_url(None)
+    assert "language_detection=true" in url  # keep on: catches mislabeled ES/EN segments
+    assert "speech_model=assemblyai-stt-3-7-realtime" in url
+    assert "format_turns=false" in url
+    assert "min_end_of_turn_silence_when_confident=160" in url
+    assert "language_detection=true" in url
     # v4.246.0: snappy turn ending without chopping short pauses (env-overridable).
     assert "min_turn_silence=300" in url and "max_turn_silence=900" in url
     os.environ["ASSEMBLYAI_MAX_TURN_SILENCE"] = "1500"

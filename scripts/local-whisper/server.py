@@ -397,14 +397,20 @@ AAI_URL = "wss://streaming.assemblyai.com/v3/ws"
 
 def build_aai_url(lang) -> str:
     # v4.246.0: turn silence was provider-default (128 / 1280 ms on the realtime
-    # model) → a 1.3 s mid-sentence pause ended the turn and the rest opened a
-    # new bubble ("cut off mid-sentence"). 300 / 900 ms: snappy endings without
-    # chopping short mid-word pauses. Env-overridable per machine.
+    # model) — a 1.3s mid-sentence pause ended the turn and opened a new bubble.
+    # 300 / 900 ms: snappy endings without chopping short mid-word pauses.
+    # v4.247.0: min_end_of_turn_silence_when_confident commits confident turns
+    # faster (words sooner) while max_turn_silence still bounds hesitation.
+    # Env-overridable per machine.
     params = {
         "speech_model": os.environ.get("ASSEMBLYAI_MODEL", "assemblyai-stt-3-7-realtime"),
         "sample_rate": "16000",
         "encoding": "pcm_s16le",
+        "format_turns": "false",
         "language_detection": "true",
+        "min_end_of_turn_silence_when_confident": os.environ.get(
+            "ASSEMBLYAI_MIN_END_SILENCE_CONFIDENT", "160"
+        ),
         "min_turn_silence": os.environ.get("ASSEMBLYAI_MIN_TURN_SILENCE", "300"),
         "max_turn_silence": os.environ.get("ASSEMBLYAI_MAX_TURN_SILENCE", "900"),
     }
@@ -740,6 +746,15 @@ async def handle(websocket, path_arg=None):
             while True:
                 chunk = await proc.stdout.read(8192)
                 if not chunk:
+                    rc = None
+                    try:
+                        rc = await asyncio.wait_for(proc.wait(), timeout=1.0)
+                    except Exception:
+                        pass
+                    print(f"[gateway] ffmpeg stdout ended rc={rc} provider={provider}")
+                    if aai_ws is not None and not closed.is_set():
+                        await send_error(websocket, f"Audio decode ended unexpectedly (ffmpeg rc={rc}). Reconnect.", "provider_unreachable")
+                        await flush_and_close(websocket, provider_close_reason(provider, f"ffmpeg ended rc={rc}"))
                     break
                 if aai_ws is not None:  # assemblyai: stream straight upstream (no unbounded buf)
                     try:
@@ -755,8 +770,8 @@ async def handle(websocket, path_arg=None):
                         break
                 else:
                     buf.extend(chunk)
-        except Exception:
-            pass
+        except Exception as err:
+            print(f"[gateway] drain_pcm error: {err}")
 
     async def aai_recv():
         if aai_ws is None:
@@ -777,7 +792,18 @@ async def handle(websocket, path_arg=None):
                     await send_error(websocket, f"AssemblyAI error: {err_text}", "provider_unreachable")
                     await flush_and_close(websocket, provider_close_reason("assemblyai", err_text))
                     return
-                if msg.get("type") == "Turn" and (msg.get("transcript") or "").strip():
+                if msg.get("type") == "Turn":
+                    transcript_text = (msg.get("transcript") or "").strip()
+                    utterance_text = (msg.get("utterance") or "").strip()
+                    turn_text = transcript_text or utterance_text
+                    # v4.247.0: log Turn shape (no audio). Catches dropped utterance-only finals.
+                    print(
+                        f"[assemblyai] turn order={msg.get('turn_order')} eot={bool(msg.get('end_of_turn'))} "
+                        f"fmt={bool(msg.get('turn_is_formatted'))} lang={aai_turn_lang(msg)} "
+                        f"tx={len(transcript_text)} utt={len(utterance_text)}"
+                    )
+                    if not turn_text:
+                        continue
                     turn_lang = aai_turn_lang(msg)
                     if turn_lang:
                         last_lang = turn_lang
@@ -785,21 +811,25 @@ async def handle(websocket, path_arg=None):
                     forward, last_final_order, last_final_formatted = aai_turn_should_forward(
                         msg, last_final_order, last_final_formatted)
                     if not forward:
+                        print(f"[assemblyai] drop turn order={order} eot={bool(msg.get('end_of_turn'))} reason=stale")
                         continue
                     same_turn = order is not None and order == last_text_order
+                    compare_text = transcript_text or utterance_text
                     # An end_of_turn final is NEVER dropped as a "resend": the app
                     # needs it to seal the bubble (even if the text matches a draft).
                     if not msg.get("end_of_turn") and aai_text_covered(
-                            msg.get("transcript"), last_text,
+                            compare_text, last_text,
                             bool(msg.get("turn_is_formatted")), same_turn=same_turn):
+                        print(f"[assemblyai] drop turn order={order} reason=covered same_turn={same_turn}")
                         continue
-                    last_text = str(msg.get("transcript") or "")
+                    last_text = compare_text
                     last_text_order = order
                     try:
                         await websocket.send(aai_turn_to_result(msg, fallback_lang=last_lang))
                     except Exception:
                         return
                 elif msg.get("type") == "Termination":
+                    print("[assemblyai] termination received")
                     break
         except Exception as err:
             print(f"[assemblyai] recv ended: {err}")
